@@ -1,5 +1,5 @@
-import { recentDailyDays, nextDailyResetText, recentDailyRecordText } from "../shared/daily-progress.js";
-import { DAILY_GAMES, dailyCardState } from "../shared/homepage.js";
+import { recentDailyDays, nextDailyResetText, recentDailyRecordText } from "../shared/daily-progress.js?v=20261129-records-2";
+import { DAILY_GAMES, dailyCardState } from "../shared/homepage.js?v=20261129-records-2";
 import { readDailyHistory, recordDailyCompletion, dailyHistoryStats } from "../shared/daily-history.js";
 
 // A read-only loader: deliberately does not use app.js's mutable STATE.daily.
@@ -52,28 +52,35 @@ export function initDailyHub({ root, participantId, track = () => {} }) {
 
   async function refreshProgress() {
     const list = root.querySelector("[data-top-streaks]");
+    const showUnavailable = () => {
+      renderRecord(null, "Can’t load your record. Saved days shown below.");
+      if (list) list.textContent = "Can’t load streaks right now.";
+    };
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      const timeout = setTimeout(() => {
+        controller.abort();
+        showUnavailable();
+      }, 8000);
       let payload;
       try {
         const response = await fetch(`/api/daily/progress?participantId=${encodeURIComponent(participantId)}`, {signal: controller.signal, cache: "no-store"});
         payload = await response.json();
-        if (!response.ok || !payload.ok) throw new Error("Unavailable");
+        if (!response.ok || !payload?.ok || !payload.personal) throw new Error("Unavailable");
       } finally { clearTimeout(timeout); }
       renderRecord(payload.personal);
       if (list) {
+        const topStreaks = Array.isArray(payload.topStreaks) ? payload.topStreaks : [];
         list.replaceChildren();
-        for (const entry of payload.topStreaks) {
+        for (const entry of topStreaks) {
           const item = document.createElement("li");
           item.textContent = `${entry.displayName} — ${entry.days} ${entry.days === 1 ? "day" : "days"}`;
           list.append(item);
         }
-        if (!payload.topStreaks.length) list.textContent = "No streaks yet. Play a daily to start one.";
+        if (!topStreaks.length) list.textContent = "No streaks yet. Play a daily to start one.";
       }
     } catch {
-      renderRecord(null, "Can’t load your record. Saved days shown below.");
-      if (list) list.textContent = "Can’t load streaks right now.";
+      showUnavailable();
     }
   }
 

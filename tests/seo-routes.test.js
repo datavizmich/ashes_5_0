@@ -206,6 +206,18 @@ test("secondary routes expose only one visible home control at the top", async (
   }
 });
 
+test("current homepage assets are versioned and daily routes retain bootstrap data", async () => {
+  const home = await renderRoute(homeRoute, "/");
+  assert.match(home.html, /src="\/app\.js\?v=[^"]+"/u);
+  assert.match(home.html, /href="\/styles\.css\?v=[^"]+"/u);
+  assert.doesNotMatch(home.html, /00:00 UTC/u);
+  assert.match(home.html, /data-recent-record="ashes"/u);
+  assert.match(home.html, /data-recent-record="worldcup"/u);
+  const daily = await renderRoute(dailyRoute, "/daily");
+  assert.match(daily.html, /window\.__ASHES_BOOTSTRAP__=/u);
+  assert.ok(daily.html.indexOf('window.__ASHES_BOOTSTRAP__=') < daily.html.indexOf('<script type="module"'));
+});
+
 test("daily route includes stable explanatory content and is not framed as a five-Test mode", async () => {
   const { html } = await renderRoute(dailyRoute, "/daily");
 

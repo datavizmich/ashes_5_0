@@ -1,0 +1,11 @@
+/app.js
+  Cache-Control: no-cache
+
+/styles.css
+  Cache-Control: no-cache
+
+/ui/*
+  Cache-Control: no-cache
+
+/shared/*
+  Cache-Control: no-cache
