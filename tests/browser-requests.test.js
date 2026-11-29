@@ -135,6 +135,8 @@ test('the homepage record loads independently of slow cards and overlapping refr
   assert.equal(requests.length, 3);
   assert.match(nodes.get('[data-personal-record]').textContent, /3 day streak/);
   assert.equal(nodes.get('[data-recent-record="ashes"]').textContent, '2 wins · 1 loss');
+  assert.equal(nodes.get('[data-recent-record="worldcup"]').textContent, '1 win · 2 losses');
+  assert.doesNotMatch(nodes.get('[data-reset-countdown]').textContent, /UTC/);
   events.get('pageshow')();
   events.get('focus')();
   assert.equal(requests.length, 3);
@@ -144,4 +146,31 @@ test('the homepage record loads independently of slow cards and overlapping refr
   await new Promise(setImmediate);
   events.get('focus')();
   assert.equal(requests.length, 3);
+});
+
+test('a stuck record request leaves a useful fallback instead of permanent loading', async () => {
+  const module = readFileSync(new URL('../site/ui/daily-hub.js', import.meta.url), 'utf8')
+    .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
+  const nodes = new Map([
+    ['[data-personal-record]', {textContent: 'Loading your record…'}],
+    ['[data-reset-countdown]', {textContent: '00:00 UTC'}],
+    ...DAILY_GAMES.map(game => [`[data-recent-record="${game.key}"]`, {textContent: 'Loading…'}]),
+  ]);
+  const timers = [];
+  const context = vm.createContext({
+    DAILY_GAMES, dailyCardState, dailyHistoryStats, nextDailyResetText, recentDailyDays, recentDailyRecordText,
+    readDailyHistory: () => ({ashes: [], worldcup: []}), recordDailyCompletion() {}, AbortController, Date,
+    setTimeout(callback) { timers.push(callback); return callback; }, clearTimeout() {}, setInterval() {},
+    window: {addEventListener() {}}, document: {visibilityState: 'visible', addEventListener() {}},
+    fetch(url) {
+      if (url.startsWith('/api/daily/progress')) return new Promise(() => {}); // Simulate a fetch that ignores abort.
+      return Promise.resolve(Response.json({ok: true, challenge: {id: 'daily', date: new Date().toISOString().slice(0, 10)}}));
+    },
+  });
+  vm.runInContext(module, context);
+  context.initDailyHub({root: {querySelector: selector => nodes.get(selector) ?? null, addEventListener() {}}, participantId: 'player'});
+  timers[0]();
+  assert.match(nodes.get('[data-personal-record]').textContent, /Can’t load your record/);
+  for (const game of DAILY_GAMES) assert.equal(nodes.get(`[data-recent-record="${game.key}"]`).textContent, 'Unavailable');
+  assert.doesNotMatch(nodes.get('[data-reset-countdown]').textContent, /UTC/);
 });

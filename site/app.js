@@ -6,9 +6,9 @@ import {
   publicPageKeyForPath,
 } from "./shared/public-pages.js";
 import { playableModeDef } from "./shared/modes.js";
-import { HOME_COPY } from "./shared/homepage.js";
-import { initDailyHub } from "./ui/daily-hub.js";
-import { nextDailyResetText } from "./shared/daily-progress.js";
+import { HOME_COPY } from "./shared/homepage.js?v=20261129-records-2";
+import { initDailyHub } from "./ui/daily-hub.js?v=20261129-records-2";
+import { nextDailyResetText } from "./shared/daily-progress.js?v=20261129-records-2";
 import { formatDailyShare } from "./shared/daily-share.js";
 import { recordDailyCompletion } from "./shared/daily-history.js";
 
