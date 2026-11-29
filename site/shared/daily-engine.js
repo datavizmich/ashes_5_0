@@ -749,7 +749,7 @@ export function createDailyChallengeModule({
         if (!match || attempt.simulationComplete === false) return null;
         const win = parseWinMargin(match.summary);
         const loss = parseWinMargin(String(match.summary ?? "").replace(/^Lost /i, "Won "));
-        const outcome = win ? "win" : match.result === "loss" || loss ? "loss" : "draw";
+        const outcome = win || match.result === "win" ? "win" : match.result === "loss" || loss ? "loss" : "draw";
         return {
           attemptId: attempt.id,
           displayName: normalizeLeaderboardName(attempt.displayName),
@@ -758,7 +758,7 @@ export function createDailyChallengeModule({
           marginAmount: win?.amount ?? loss?.amount ?? 0,
           outcome,
           isCurrentUser: attempt.id === currentAttemptId,
-          sortRank: outcome === "win" ? 10 + win.sortRank : outcome === "draw" ? 5 : -(loss?.sortRank ?? 0),
+          sortRank: outcome === "win" ? 10 + (win?.sortRank ?? 0) : outcome === "draw" ? 5 : -(loss?.sortRank ?? 0),
           completedAt: attempt.completedAt ?? attempt.updatedAt ?? attempt.createdAt ?? "",
         };
       })

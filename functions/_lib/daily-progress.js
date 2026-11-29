@@ -38,17 +38,29 @@ export async function loadDailyProgress(db, participantId, today) {
     days: Number(row.length), lastDay: row.last_day,
   }));
   if (!participantId) return { topStreaks, personal: null };
-  const records = await db.prepare(`SELECT challenge_id, completed_at FROM daily_attempts
+  const records = await db.prepare(`SELECT challenge_id, completed_at,
+      CASE WHEN substr(challenge_id, -10) >= date(?2, '-6 days') AND json_valid(result_json)
+        THEN json_extract(result_json, '$.matches[0].result') END AS outcome
+    FROM daily_attempts
     WHERE participant_id = ?1 AND attempt_mode = 'ranked' AND simulation_complete = 1
     AND date(completed_at) <= ?2
     AND (challenge_id LIKE 'daily-ashes-%' OR challenge_id LIKE 'daily-worldcup-%')
     ORDER BY completed_at`).bind(participantId, today).all();
   const history = { ashes: [], worldcup: [] };
+  const lastSevenDays = { ashes: { wins: 0, losses: 0, draws: 0 }, worldcup: { wins: 0, losses: 0, draws: 0 } };
+  const firstDay = new Date(`${today}T00:00:00Z`);
+  firstDay.setUTCDate(firstDay.getUTCDate() - 6);
+  const firstDate = firstDay.toISOString().slice(0, 10);
   const rows = records.results ?? [];
   for (const row of rows) {
     const date = row.challenge_id.slice(-10);
     if (row.completed_at?.slice(0, 10) !== date) continue;
-    history[row.challenge_id.startsWith('daily-worldcup-') ? 'worldcup' : 'ashes'].push(date);
+    const competition = row.challenge_id.startsWith('daily-worldcup-') ? 'worldcup' : 'ashes';
+    history[competition].push(date);
+    if (date < firstDate || date > today) continue;
+    if (row.outcome === 'win') lastSevenDays[competition].wins += 1;
+    else if (row.outcome === 'loss') lastSevenDays[competition].losses += 1;
+    else if (row.outcome === 'draw') lastSevenDays[competition].draws += 1;
   }
-  return { topStreaks, personal: { ...dailyHistoryStats(history, today), gamesPlayed: rows.length, history } };
+  return { topStreaks, personal: { ...dailyHistoryStats(history, today), gamesPlayed: rows.length, history, lastSevenDays } };
 }

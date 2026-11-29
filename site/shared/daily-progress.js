@@ -2,7 +2,17 @@ export function nextDailyResetText(now = new Date()) {
   const remaining = 86400000 - (now.getTime() % 86400000);
   const hours = Math.floor(remaining / 3600000);
   const minutes = Math.floor((remaining % 3600000) / 60000);
-  return `Next daily challenges in ${hours}h ${minutes}m · 00:00 UTC`;
+  return `Next daily challenges in ${hours}h ${minutes}m`;
+}
+
+export function recentDailyRecordText(record, competition) {
+  if (!record) return 'Unavailable';
+  const parts = [`${record.wins} ${record.wins === 1 ? 'win' : 'wins'}`, `${record.losses} ${record.losses === 1 ? 'loss' : 'losses'}`];
+  if (record.draws) {
+    const label = competition === 'worldcup' ? 'tie' : 'draw';
+    parts.push(`${record.draws} ${label}${record.draws === 1 ? '' : 's'}`);
+  }
+  return parts.join(' · ');
 }
 
 export function recentDailyDays(history, today) {

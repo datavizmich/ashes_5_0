@@ -151,7 +151,7 @@ test("daily schema bootstrap creates the daily tables once per database binding"
   await ensureDailyStoreSchema(db);
 
   assert.equal(batchCalls, 1);
-  assert.equal(prepared.filter((statement) => /^CREATE /u.test(statement)).length, 6);
+  assert.equal(prepared.filter((statement) => /^CREATE /u.test(statement)).length, 7);
   assert.ok(prepared.includes("PRAGMA table_info(daily_attempts)"));
   assert.ok(prepared.includes("PRAGMA table_info(daily_attempt_selections)"));
   assert.ok(alteredStatements.includes("ALTER TABLE daily_attempts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''"));
