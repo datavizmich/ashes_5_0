@@ -18,7 +18,6 @@ const SEO_HOME_DESCRIPTION = PUBLIC_PAGE_DEFS.home.description;
 const STATIC_HOME_PAGE_KEYS = new Set([
   "about",
   "howToPlay",
-  "methodology",
   "feedback",
 ]);
 
@@ -248,6 +247,7 @@ function bindElements() {
     draftFielding: "[data-draft-fielding]",
     draftOverall: "[data-draft-overall]",
     seriesInsights: "[data-series-insights]",
+    seriesInsightsPanel: "[data-series-insights-panel]",
     seriesActions: "[data-series-actions]",
     seriesReveal: "[data-series-reveal]",
     seriesRevealGrid: "[data-series-reveal-grid]",
@@ -2129,7 +2129,7 @@ async function lockDailySelection(slotIndex) {
 }
 
 async function simulateDailyTest() {
-  if (!dailyChallengeActive() || !STATE.daily.attempt?.draftComplete) return;
+  if (!dailyChallengeActive() || !STATE.daily.attempt?.draftComplete || STATE.daily.loadingAction) return;
 
   STATE.daily.loadingAction = true;
   trackStandardEvent("simulation_started", { mode: analyticsModeValue() });
@@ -2157,6 +2157,7 @@ async function simulateDailyTest() {
 }
 
 async function startDailyPractice() {
+  if (STATE.daily.loadingAction || STATE.daily.loadingSummary) return;
   const dailyCompetition = currentDailyCompetition();
   trackStandardEvent("replay_started", {
     mode: dailyCompetition === "worldcup" ? "worldcup_daily_practice" : "daily_practice",
@@ -3817,6 +3818,11 @@ function renderDraftMeter() {
 }
 
 function renderSeriesInsights() {
+  els.seriesInsightsPanel.hidden = dailyChallengeActive();
+  if (dailyChallengeActive()) {
+    els.seriesInsights.innerHTML = "";
+    return;
+  }
   if (!STATE.series || !els.seriesInsights) return;
 
   const competition = competitionConfig();
@@ -4457,7 +4463,6 @@ function dailyResultsLeaderboardCardHtml() {
     <details class="daily-full-results"><summary>All ${entries.length} results</summary>
       <div class="daily-results-scroll"><table class="series-table"><caption>Daily results · ${escapeHtml(STATE.daily.challenge?.date ?? "")}</caption><thead><tr><th>Rank</th><th>Player</th><th>Result</th></tr></thead><tbody>${entries.map(rowHtml).join("")}</tbody></table></div>
     </details>
-    <details class="ranking-help"><summary>How rankings work</summary><p class="panel-subtitle">Wins first, then draws, then losses. Wins: innings, wickets, then runs; bigger margins first. Losses: runs, wickets, then innings; smaller margins first. Equal results are ordered by completion time.</p></details>
     <p>${nextDailyResetText()}</p>`;
 }
 
@@ -4937,6 +4942,8 @@ function renderSeriesSummary() {
   const sendTarget = currentChallengeSendTarget();
   const dailyRouteSwitchTarget = dailyPathForCompetition(otherDailyCompetition());
   const dailyRouteSwitchLabel = currentDailyCompetition() === "worldcup" ? "Play the Ashes daily" : "Play the World Cup daily";
+  els.seriesProgress.hidden = dailyChallengeActive();
+  els.seriesStatus.hidden = dailyChallengeActive();
   els.seriesProgress.textContent = completed
     ? completedSeriesOutcomeText(STATE.series)
     : `${STATE.series.revealed} / ${STATE.series.matches.length} ${competition.seriesProgressLabel}`;
@@ -4982,7 +4989,13 @@ function renderSeriesSummary() {
   els.shareResult.textContent = dailyRankedComplete ? "Challenge a friend" : primaryShareButtonLabel();
   els.copyLink.textContent = "Copy link";
   els.downloadShare.textContent = "Download image";
-  els.seriesTitle.textContent = competition.seriesTitle;
+  const dailyResult = dailyChallengeActive() && completed
+    ? STATE.series.matches[0]
+    : null;
+  els.seriesTitle.classList.toggle("daily-outcome-title", Boolean(dailyResult));
+  els.seriesTitle.textContent = dailyResult
+    ? dailyResult.summary.replace(/^(won|lost)\b/i, (outcome) => `You ${outcome.toLowerCase()}`)
+    : competition.seriesTitle;
   if (els.seriesNext) {
     els.seriesNext.disabled = revealedAll;
     els.seriesNext.textContent = revealedAll ? "Series complete" : "Simulate next game";
@@ -5037,7 +5050,7 @@ function renderSeriesFeed() {
             <span class="match-team">${escapeHtml(awayLabel)}</span>
           </div>
           <div class="match-headline">${escapeHtml(match.headline)}</div>
-          <div class="match-summary">${escapeHtml(match.summary)}</div>
+          ${dailyChallengeActive() ? "" : `<div class="match-summary">${escapeHtml(match.summary)}</div>`}
           <div class="innings-grid">
             ${innings
               .map(
@@ -5250,7 +5263,15 @@ function renderSeries() {
   renderSeriesReveal();
 }
 
+let leaderboardRequestId = 0;
+let leaderboardRequestController = null;
+
 async function loadLeaderboard() {
+  const requestId = ++leaderboardRequestId;
+  leaderboardRequestController?.abort();
+  const controller = new AbortController();
+  leaderboardRequestController = controller;
+  const timeout = setTimeout(() => controller.abort(), 12_000);
   const competition = currentLeaderboardCompetition();
   STATE.leaderboard.loading = true;
   STATE.leaderboard.error = "";
@@ -5264,16 +5285,20 @@ async function loadLeaderboard() {
       period: STATE.leaderboard.period,
       mode: STATE.leaderboard.mode,
     });
-    const response = await fetch(`/api/leaderboards/players?${params.toString()}`);
+    const response = await fetch(`/api/leaderboards/players?${params.toString()}`, { signal: controller.signal });
     const responseText = await response.text();
+    if (requestId !== leaderboardRequestId) return;
     let payload = {};
     try {
       payload = responseText ? JSON.parse(responseText) : {};
     } catch {
-      payload = {};
+      throw new Error("Could not read the leaderboard. Please try again.");
     }
-    if (!response.ok || payload.ok === false) {
-      const message = payload.error
+    if (response.ok && (!payload || payload.ok !== true || !Array.isArray(payload.entries))) {
+      throw new Error("Could not read the leaderboard. Please try again.");
+    }
+    if (!response.ok || payload?.ok === false) {
+      const message = payload?.error
         || responseText.trim()
         || `Could not load the leaderboard (HTTP ${response.status}).`;
       throw new Error(message);
@@ -5284,10 +5309,17 @@ async function loadLeaderboard() {
     STATE.leaderboard.limit = Number(payload.limit ?? 20);
     STATE.leaderboard.entries = Array.isArray(payload.entries) ? payload.entries : [];
   } catch (error) {
-    STATE.leaderboard.error = error instanceof Error ? error.message : "Could not load the leaderboard.";
+    if (requestId !== leaderboardRequestId) return;
+    STATE.leaderboard.error = error?.name === "AbortError"
+      ? "The leaderboard took too long to load. Please try again."
+      : error instanceof Error ? error.message : "Could not load the leaderboard.";
   } finally {
-    STATE.leaderboard.loading = false;
-    renderLeaderboard();
+    clearTimeout(timeout);
+    if (requestId === leaderboardRequestId) {
+      leaderboardRequestController = null;
+      STATE.leaderboard.loading = false;
+      renderLeaderboard();
+    }
   }
 }
 

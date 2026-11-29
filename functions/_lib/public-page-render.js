@@ -425,7 +425,7 @@ function applyAboutLanding(html) {
     panelKicker: "About",
     panelTitle: "The game",
     panelCopy:
-      'Play the <a href="/ashes">Ashes draft</a>, try the <a href="/daily">Daily Challenge</a>, set up a private <a href="/challenge">friend challenge</a>, or read the <a href="/methodology">methodology</a>.',
+      'Play the <a href="/ashes">Ashes draft</a>, try the <a href="/daily">Daily Challenge</a>, or set up a private <a href="/challenge">friend challenge</a>.',
     playButtonHidden: true,
     controlsHidden: true,
     hideConfigGrid: true,
@@ -458,53 +458,6 @@ function applyAboutLanding(html) {
   });
 }
 
-function applyMethodologyLanding(html) {
-  return applyHomeLanding(html, {
-    eyebrow: "Methodology",
-    title: "How the ratings and simulations work",
-    tagline: "What goes into a result.",
-    lede:
-      "Ratings, player roles and a bit of chance decide how your XI performs.",
-    panelKicker: "Methodology",
-    panelTitle: "How it works",
-    panelCopy:
-      'Read about the <a href="/about">game</a> or <a href="/feedback">report a mistake</a>.',
-    playButtonHidden: true,
-    controlsHidden: true,
-    hideConfigGrid: true,
-    homeChallengeHidden: true,
-    homeDailyHidden: true,
-    homeLeaderboardHidden: true,
-    homeCompetitionHidden: true,
-    rulesHtml: copyGrid([
-      {
-        title: "Player ratings",
-        body: "Players have batting, bowling, fielding and experience ratings. Classic shows them; Memory hides them.",
-      },
-      {
-        title: "Role and position fit",
-        body: "Players can only fill positions that match their roles.",
-      },
-      {
-        title: "Era comparison",
-        body: "Ratings let players from different eras share a pitch. They are estimates, not a definitive ranking.",
-      },
-      {
-        title: "Team balance",
-        body: "Your XI’s ratings combine into batting, bowling, fielding and overall scores.",
-      },
-      {
-        title: "Simulation model",
-        body: "Team strength and player roles affect the result, with some chance. Stronger sides can still lose.",
-      },
-      {
-        title: "Corrections",
-        body: "Wrong role or rating? Report it through Feedback.",
-      },
-    ]),
-  });
-}
-
 function applyFeedbackLanding(html) {
   return applyHomeLanding(html, {
     eyebrow: "Feedback",
@@ -515,7 +468,7 @@ function applyFeedbackLanding(html) {
     panelKicker: "What to send",
     panelTitle: "Useful feedback",
     panelCopy:
-      'The quickest route is the footer form. If you are reviewing ratings or methodology, include the player, squad, and the issue you want corrected.',
+      'The quickest route is the footer form. If you are reporting a rating issue, include the player, squad, and the issue you want corrected.',
     playButtonHidden: true,
     controlsHidden: true,
     hideConfigGrid: true,
@@ -727,8 +680,6 @@ function pageHtmlTransform(pageKey) {
       return applyHowToPlayLanding;
     case "about":
       return applyAboutLanding;
-    case "methodology":
-      return applyMethodologyLanding;
     case "feedback":
       return applyFeedbackLanding;
     case "worldCup":
@@ -812,8 +763,6 @@ export async function renderPublicPage(context, pageKey) {
           ? "World Cup Daily Challenge"
             : pageKey === "worldCupLeaderboard"
               ? "World Cup Player Leaderboard"
-              : pageKey === "methodology"
-                ? "Methodology"
                 : pageKey === "feedback"
                   ? "Feedback"
               : page.title,

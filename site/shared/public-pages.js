@@ -66,13 +66,6 @@ export const PUBLIC_PAGE_DEFS = {
     description:
       "About Ashes 5-0, a fan-made cricket game using past Ashes and World Cup squads.",
   },
-  methodology: {
-    key: "methodology",
-    path: "/methodology",
-    title: "Methodology | Ashes 5-0",
-    description:
-      "How player ratings, roles and chance shape match results in Ashes 5-0.",
-  },
   feedback: {
     key: "feedback",
     path: "/feedback",

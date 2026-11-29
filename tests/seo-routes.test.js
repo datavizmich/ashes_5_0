@@ -39,7 +39,6 @@ const ROUTE_HANDLERS = {
   worldCupLeaderboard: worldCupLeaderboardRoute,
   howToPlay: howToPlayRoute,
   about: aboutRoute,
-  methodology: methodologyRoute,
   feedback: feedbackRoute,
   worldCup: worldCupRoute,
 };
@@ -189,7 +188,6 @@ test("homepage exposes both daily games before full drafts with crawlable naviga
     "/world-cup",
     "/how-to-play",
     "/about",
-    "/methodology",
     "/feedback",
   ]) {
     assert.match(html, new RegExp(`href="${href}"`, "u"));
@@ -272,15 +270,21 @@ test("how-to-play and about routes expose stable crawler-facing sections", async
   assert.match(about.html, /Feedback/u);
 });
 
-test("methodology and feedback routes expose stable crawler-facing sections", async () => {
-  const methodology = await renderRoute(methodologyRoute, "/methodology");
-  assert.match(methodology.html, /Player ratings/u);
-  assert.match(methodology.html, /Role and position fit/u);
-  assert.match(methodology.html, /Corrections/u);
-
+test("feedback route exposes stable crawler-facing sections", async () => {
   const feedback = await renderRoute(feedbackRoute, "/feedback");
   assert.match(feedback.html, /Report a bug or suggest an improvement/u);
   assert.match(feedback.html, /Gameplay bugs/u);
+});
+
+test("retired methodology page redirects to About and is absent from public links and sitemap", async () => {
+  const { response } = await renderRoute(methodologyRoute, "/methodology");
+  assert.equal(response.status, 301);
+  assert.equal(new URL(response.headers.get("location")).pathname, "/about");
+  assert.doesNotMatch(SITE_SITEMAP, /\/methodology/u);
+  for (const handler of [homeRoute, aboutRoute]) {
+    const { html } = await renderRoute(handler, handler === homeRoute ? "/" : "/about");
+    assert.doesNotMatch(html, /href="\/methodology"/u);
+  }
 });
 
 test("leaderboard route uses neutral loading content instead of zero placeholders", async () => {

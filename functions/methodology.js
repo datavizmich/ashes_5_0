@@ -1,5 +1,3 @@
-import { renderPublicPage } from "./_lib/public-page-render.js";
-
 export async function onRequestGet(context) {
-  return renderPublicPage(context, "methodology");
+  return Response.redirect(new URL("/about", context.request.url).href, 301);
 }

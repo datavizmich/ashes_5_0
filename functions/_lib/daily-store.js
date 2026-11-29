@@ -38,6 +38,9 @@ const DAILY_SCHEMA_BASE_STATEMENTS = [
    WHERE attempt_mode = 'ranked'`,
   `CREATE INDEX IF NOT EXISTS idx_daily_attempts_challenge_mode
    ON daily_attempts(challenge_id, attempt_mode, draft_complete, simulation_complete)`,
+  `CREATE INDEX IF NOT EXISTS idx_daily_ranked_participant_history
+   ON daily_attempts(participant_id, completed_at)
+   WHERE attempt_mode = 'ranked' AND simulation_complete = 1`,
   `CREATE INDEX IF NOT EXISTS idx_daily_attempt_selections_attempt
    ON daily_attempt_selections(attempt_id, roll_number)`,
 ];

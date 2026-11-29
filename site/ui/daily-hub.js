@@ -1,4 +1,4 @@
-import { recentDailyDays, nextDailyResetText } from "../shared/daily-progress.js";
+import { recentDailyDays, nextDailyResetText, recentDailyRecordText } from "../shared/daily-progress.js";
 import { DAILY_GAMES, dailyCardState } from "../shared/homepage.js";
 import { readDailyHistory, recordDailyCompletion, dailyHistoryStats } from "../shared/daily-history.js";
 
@@ -34,6 +34,10 @@ export function initDailyHub({ root, participantId, track = () => {} }) {
     const stats = personal ?? dailyHistoryStats(history, utcDate());
     const record = root.querySelector("[data-personal-record]");
     if (record) record.textContent = message || `${stats.current} day streak · Best: ${stats.best} ${stats.best === 1 ? "day" : "days"} · ${stats.gamesPlayed ?? stats.daysPlayed} ${personal ? (stats.gamesPlayed === 1 ? "game" : "games") : (stats.daysPlayed === 1 ? "day" : "days")} played`;
+    for (const game of DAILY_GAMES) {
+      const node = root.querySelector(`[data-recent-record="${game.key}"]`);
+      if (node) node.textContent = recentDailyRecordText(personal?.lastSevenDays?.[game.key], game.key);
+    }
     const week = root.querySelector("[data-daily-week]");
     if (week) {
       week.replaceChildren(...recentDailyDays(history, utcDate()).map(day => {
@@ -82,7 +86,9 @@ export function initDailyHub({ root, participantId, track = () => {} }) {
   async function refresh({ force = false } = {}) {
     if (pending) return pending;
     if (!force && lastDate === utcDate() && Date.now() - lastLoaded < 60_000) return;
+    const requestedDate = utcDate();
     pending = (async () => {
+      const progress = refreshProgress();
       const results = await Promise.allSettled(DAILY_GAMES.map((game) => fetchDailySummary(game, participantId)));
       let completed = 0;
       let known = 0;
@@ -108,8 +114,8 @@ export function initDailyHub({ root, participantId, track = () => {} }) {
       if (status) status.textContent = known === DAILY_GAMES.length
         ? `${completed} of 2 completed today.`
         : "Can’t check progress. Both games are still available.";
-      await refreshProgress();
-      lastDate = utcDate();
+      await progress;
+      lastDate = requestedDate;
       lastLoaded = Date.now();
     })().finally(() => { pending = null; });
     return pending;

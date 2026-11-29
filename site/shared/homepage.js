@@ -21,18 +21,21 @@ export function renderDailyCards() {
       <span class="daily-card-action" data-daily-card-action>Play ${game.name} →</span>
     </a>`).join("") + `
     <p class="daily-hub-status" data-daily-hub-status role="status">Two new games each day.</p>
-    <p class="daily-hub-reset">Resets at 00:00 UTC. Progress saved in this browser.</p>
+    <p class="daily-hub-reset">Progress saved in this browser.</p>
     <section class="daily-progress-card" aria-labelledby="daily-record-title">
       <h2 id="daily-record-title">Your record</h2>
       <p data-personal-record>Loading your record…</p>
       <div class="daily-week" data-daily-week aria-label="Your last seven days"></div>
-      <p class="daily-record-note">Finish either daily to keep your streak. Any result counts.</p>
-      <p data-reset-countdown>New challenges at 00:00 UTC</p>
+      <div class="daily-recent-record" aria-labelledby="daily-recent-title">
+        <h3 id="daily-recent-title">Last 7 days</h3>
+        ${DAILY_GAMES.map(game => `<p><span>${game.name}</span><strong data-recent-record="${game.key}">Loading…</strong></p>`).join("")}
+      </div>
+      <p class="daily-record-note">Finish either daily to keep your streak.</p>
+      <p data-reset-countdown></p>
     </section>
     <section class="daily-progress-card" aria-labelledby="daily-streak-title">
       <h2 id="daily-streak-title">Longest streaks · Top 3</h2>
       <ol data-top-streaks><li>Loading streaks…</li></ol>
-      <p class="daily-record-note">Longest runs of daily play. Either format counts, once per UTC day. No practice or late replays.</p>
     </section>`;
 }
 
