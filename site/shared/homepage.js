@@ -1,3 +1,4 @@
+import { renderRetentionCards } from "./retention-markup.js";
 // Shared by the server renderer and browser. Only trusted, static copy belongs here.
 export const HOME_COPY = Object.freeze({
   title: "Daily cricket challenges",
@@ -22,6 +23,7 @@ export function renderDailyCards() {
     </a>`).join("") + `
     <p class="daily-hub-status" data-daily-hub-status role="status">Two new games each day.</p>
     <p class="daily-hub-reset">Progress saved in this browser.</p>
+    ${renderRetentionCards()}
     <section class="daily-progress-card" aria-labelledby="daily-record-title">
       <h2 id="daily-record-title">Your record</h2>
       <p data-personal-record>Loading your record…</p>
