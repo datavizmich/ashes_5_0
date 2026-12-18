@@ -1,4 +1,4 @@
-import { initRetention } from "./ui/retention.js?v=20261218";
+import { initRetention } from "./ui/retention.js?v=daily-question";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
 import { WORLD_CUP_SQUADS } from "./data/wc-squads.js";
 import {
@@ -253,7 +253,8 @@ function bindElements() {
     seriesReveal: "[data-series-reveal]",
     seriesRevealGrid: "[data-series-reveal-grid]",
     playAgain: "[data-play-again]",
-    dailyPractice: "[data-daily-practice]",
+    dailyFullDraft: "[data-daily-full-draft]",
+    dailyQuestionLink: "[data-daily-question-link]",
     dailyRouteSwitchSeries: "[data-daily-route-switch-series]",
     seriesLeaderboard: "[data-series-leaderboard]",
     sendResultBack: "[data-send-result-back]",
@@ -2155,25 +2156,6 @@ async function simulateDailyTest() {
     STATE.daily.loadingAction = false;
     renderAll();
   }
-}
-
-async function startDailyPractice() {
-  if (STATE.daily.loadingAction || STATE.daily.loadingSummary) return;
-  const dailyCompetition = currentDailyCompetition();
-  trackStandardEvent("replay_started", {
-    mode: dailyCompetition === "worldcup" ? "worldcup_daily_practice" : "daily_practice",
-  });
-  const comparison = STATE.daily.comparison;
-  prepareDailyView(dailyCompetition);
-  STATE.daily.comparison = comparison;
-  STATE.view = "game";
-  const summary = await loadDailySummary({ force: true, competition: dailyCompetition });
-  STATE.view = "game";
-  STATE.daily.active = true;
-  STATE.daily.challenge = summary;
-  STATE.daily.fixedPlayers = Array.isArray(summary?.fixedPlayers) ? summary.fixedPlayers : [];
-  STATE.daily.currentTeamPool = [...STATE.daily.fixedPlayers];
-  await startDailyAttempt("practice");
 }
 
 function currentTeamSubmissionPayload(displayName = "") {
@@ -4962,10 +4944,12 @@ function renderSeriesSummary() {
   els.seriesControlsPanel.hidden = resultLoaded || completed;
   els.sendResultBack.hidden = dailyChallengeActive() || !canSendBack;
   els.sendResultBack.textContent = sendTarget ? `Send result back to ${sendTarget}` : "Send result back";
-  if (els.dailyPractice) {
-    els.dailyPractice.hidden = !(dailyChallengeActive() && completed);
-    els.dailyPractice.textContent = "Practice";
-  }
+  const dailyComplete = dailyChallengeActive() && completed;
+  const worldCupDaily = currentDailyCompetition() === "worldcup";
+  els.dailyFullDraft.hidden = !dailyComplete;
+  els.dailyFullDraft.href = worldCupDaily ? "/world-cup" : "/ashes?mode=classic";
+  els.dailyFullDraft.textContent = worldCupDaily ? "Full World Cup Draft" : "Full Ashes Draft";
+  els.dailyQuestionLink.hidden = !dailyComplete;
   if (els.dailyRouteSwitchSeries) {
     els.dailyRouteSwitchSeries.hidden = !dailyChallengeActive();
     els.dailyRouteSwitchSeries.href = dailyRouteSwitchTarget;
@@ -6643,14 +6627,6 @@ function wireControls() {
   els.seriesNext.addEventListener("click", revealNextSeriesMatch);
   els.seriesAll.addEventListener("click", revealAllSeriesMatches);
   els.playAgain.addEventListener("click", goHome);
-  if (els.dailyPractice) {
-    els.dailyPractice.addEventListener("click", () => {
-      void startDailyPractice().catch((error) => {
-        console.error("Practice mode failed:", error);
-        window.alert(error instanceof Error ? error.message : "Could not start practice mode.");
-      });
-    });
-  }
   els.seriesLeaderboard.addEventListener("click", () => {
     window.location.assign(leaderboardPathForCompetition(STATE.competition));
   });

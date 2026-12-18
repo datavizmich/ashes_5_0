@@ -41,8 +41,8 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css?v=20261129-records-2" />
-    <link rel="stylesheet" href="/retention.css?v=20261218" />
-    <script type="module" src="/app.js?v=20261218-retention"></script>
+    <link rel="stylesheet" href="/retention.css?v=daily-question" />
+    <script type="module" src="/app.js?v=daily-question"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -511,22 +511,23 @@
           </div>
           <div class="controls">
             <button class="primary" data-play-again type="button">Play again</button>
-            <button class="secondary" data-daily-practice type="button" hidden>Practice the sequence</button>
             <a class="secondary button-link" data-daily-route-switch-series href="/world-cup/daily" hidden>
               Try the World Cup daily
               <span class="feature-badge feature-badge-inline" aria-hidden="true">NEW</span>
             </a>
+            <a class="secondary button-link" data-daily-full-draft href="/ashes?mode=classic" hidden>Full Ashes Draft</a>
+            <a class="secondary button-link" data-daily-question-link href="/#daily-question" hidden>Mystery Cricketer</a>
             <button class="primary" data-send-result-back type="button" hidden>Send result back</button>
             <button class="secondary" data-challenge-back type="button" hidden>Challenge them back</button>
             <button class="secondary" data-series-leaderboard type="button">Community picks</button>
             <button class="secondary" data-share-result type="button">Share</button>
-            <details class="share-options"><summary>More sharing options</summary><div class="controls">
+            <button class="secondary" data-reset-builder type="button">Reset builder</button>
+          </div>
+          <details class="share-options"><summary>More sharing options</summary><div class="controls">
             <button class="secondary" data-whatsapp-share type="button">Share on WhatsApp</button>
             <button class="secondary" data-copy-link type="button">Copy link</button>
             <button class="secondary" data-download-share type="button">Download image</button>
-            </div></details>
-            <button class="secondary" data-reset-builder type="button">Reset builder</button>
-          </div>
+          </div></details>
           <p class="share-status" data-share-status aria-live="polite"></p>
         </section>
 
