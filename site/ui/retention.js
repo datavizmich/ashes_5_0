@@ -1,55 +1,108 @@
-import { ARCHIVE_QUESTIONS, utcToday, questionForDate, debateForDate, readDiscoveries } from "../shared/retention.js";
+import { utcToday, debateForDate, LEGACY_ARCHIVE_KEY, QUESTION_ANSWER_KEY, readQuestionAnswer } from "../shared/retention.js";
 
 export function initRetention({root, participantId, track = () => {}}) {
   if (!root?.querySelector(".retention-grid")) return;
   const el = id => root.querySelector(`#${id}`);
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-  const legends = ARCHIVE_QUESTIONS;
+  const questionContent = el("daily-question-content");
   let storage;
   try { storage = window.localStorage; } catch {}
-  let state = {discoveries: readDiscoveries(storage)};
-  let date = utcToday(), archiveId = null, archivePage = 0;
+  let browserDate = utcToday();
+  let date = browserDate;
   let snapshot = null, loading = false, error = "", requestId = 0;
-  const save = () => {try {storage.setItem("ashes50.archive.v1", JSON.stringify(state.discoveries));} catch {}}
-  const dailyLegend = () => questionForDate(date);
-  const currentLegend = () => legends.find(q => q.id === archiveId) ?? dailyLegend();
+  let dailyQuestion = null, answer = null, questionRequest = 0;
+  let questionVisible = false, lastQuestionSeen = "";
   const dailyDebate = () => debateForDate(date);
-function renderDiscovery(){
- const l=currentLegend(), seen=state.discoveries[l.id], revealed=!!seen, isDaily=l.id===dailyLegend().id;
- el("discovery-title").textContent=isDaily?"Today’s cricket question":"Cricket archive question";
- el("discover-content").innerHTML=`
-  <div class="mystery-panel"><div class="mystery-icon" aria-hidden="true"><div><div class="q ${revealed&&String(l.stat ?? "").length>4?"long-stat":""}">${revealed?(String(l.stat ?? "").length<=8?esc(l.stat):"✓"):"?"}</div><div class="mini">${revealed?"REVEALED":"QUESTION"}</div></div></div><div><div class="era">${esc(l.era)} · ${esc(l.difficulty.toUpperCase())}</div><h3>${esc(revealed?l.options[l.correct]:l.title)}</h3><p>${esc(l.clue)}</p></div></div>
-  <div class="choice-list" aria-label="Cricket question options">${l.options.map((o,i)=>`<button class="choice ${revealed&&i===l.correct?"correct":""} ${revealed&&seen.choice===i?"picked":""} ${revealed&&seen.choice===i&&i!==l.correct?"incorrect":""}" data-choice="${i}" ${revealed?"disabled":""}><span class="letter">${revealed&&i===l.correct?"✓":String.fromCharCode(65+i)}</span><span>${esc(o)}</span></button>`).join("")}</div>
-  ${revealed?`<div class="feedback" role="status"><strong>${seen.choice===null?"Answer":seen.choice===l.correct?"Correct!":"Answer"} · ${esc(l.options[l.correct])}</strong>${esc(l.detail)} <a href="${esc(l.url)}" target="_blank" rel="noopener">Read the source</a></div>`:`<button class="text-btn reveal-button" id="reveal-skip">Reveal without guessing</button>`}
-  ${isDaily?"":`<button id="return-discovery" class="text-btn archive-back">Return to today's question</button>`}
- `;
- el("archive-count").textContent=legends.filter(q=>state.discoveries[q.id]).length+" of "+legends.length+" discovered";
- el("discover-content").querySelectorAll("[data-choice]").forEach(b=>b.addEventListener("click",()=>reveal(Number(b.dataset.choice))));
- el("reveal-skip")?.addEventListener("click",()=>reveal(null));
- el("return-discovery")?.addEventListener("click",()=>{archiveId=null;renderDiscovery();el("discovery-title").focus({preventScroll:true})});
- renderArchive();
-}
-const PAGE_SIZE=12;
-function renderArchive(){
- const topic=el("archive-topic").value, difficulty=el("archive-difficulty").value,status=el("archive-status").value;
- const filtered=legends.filter(x=>(topic==="all"||x.era.startsWith(topic))&&(difficulty==="all"||x.difficulty===difficulty)&&(status==="all"||(status==="seen"?!!state.discoveries[x.id]:!state.discoveries[x.id])));
- const lastPage=Math.max(0,Math.ceil(filtered.length/PAGE_SIZE)-1);
- archivePage=Math.min(archivePage,lastPage);
- const start=archivePage*PAGE_SIZE, page=filtered.slice(start,start+PAGE_SIZE), l=currentLegend();
- el("archive-results").innerHTML=page.length?`<div class="archive-items">${page.map(x=>`<button data-archive="${esc(x.id)}" class="${x.id===l.id?"current":""}" aria-pressed="${x.id===l.id}">${esc(x.title)}<span class="archive-status">${esc(x.era)} · ${esc(x.difficulty)}${state.discoveries[x.id]?" · ✓ Discovered":""}${x.id===dailyLegend().id?" · Today":""}</span></button>`).join("")}</div>`:'<p class="archive-empty muted">No questions match these filters.</p>';
- el("archive-range").textContent=filtered.length?`${start+1}–${Math.min(start+PAGE_SIZE,filtered.length)} of ${filtered.length} questions`:"0 questions";
- el("archive-prev").disabled=archivePage===0;el("archive-next").disabled=archivePage===lastPage;
- el("archive-results").querySelectorAll("[data-archive]").forEach(b=>b.addEventListener("click",()=>{
-  archiveId=b.dataset.archive;renderDiscovery();el("discovery").scrollIntoView({block:"start"});el("discovery-title").focus({preventScroll:true});
- }));
-}
-function reveal(choice){
- if(rollover())return;
- const l=currentLegend();
- if(state.discoveries[l.id])return;
- state.discoveries[l.id]={choice,date};save();track("cricket_question_answered",{question_id:l.id,mode:archiveId?"archive":"daily",action:choice===null?"reveal":"choice",choice,correct:choice===l.correct});renderDiscovery();
- el("discover-content").querySelector(".feedback")?.setAttribute("tabindex","-1");el("discover-content").querySelector(".feedback")?.focus({preventScroll:true});
-}
+
+  function trackQuestionSeen() {
+    if (!questionVisible || !dailyQuestion || lastQuestionSeen === dailyQuestion.date) return;
+    lastQuestionSeen = dailyQuestion.date;
+    track("cricket_archive_seen", {question_id: dailyQuestion.question.id});
+  }
+
+  async function loadQuestion() {
+    const request = ++questionRequest;
+    dailyQuestion = null;
+    questionContent.innerHTML = '<p role="status">Loading today’s question…</p>';
+    try {
+      const response = await fetch("/api/daily-question", {signal: AbortSignal.timeout(12000)});
+      if (!response.ok) throw new Error("Question unavailable");
+      const payload = await response.json();
+      if (request !== questionRequest) return;
+      dailyQuestion = payload;
+      restoreAnswer();
+      trackQuestionSeen();
+    } catch {
+      if (request !== questionRequest) return;
+      dailyQuestion = null;
+      questionContent.innerHTML = '<p role="status">Today’s question is temporarily unavailable.</p><button class="text-btn" type="button">Retry</button>';
+      questionContent.querySelector("button").onclick = loadQuestion;
+    }
+  }
+
+  function restoreAnswer() {
+    if (!dailyQuestion) return;
+    answer = readQuestionAnswer(storage, dailyQuestion.question.id, dailyQuestion.date);
+    renderQuestion();
+  }
+
+  function renderQuestion() {
+    const { question } = dailyQuestion;
+    const isRevealed = answer !== null;
+    const correctAnswer = question.options[question.correct];
+    const stat = question.stat && question.stat.length <= 8 ? question.stat : "✓";
+    const choices = question.options.map((option, index) => {
+      const isCorrect = isRevealed && index === question.correct;
+      const isPicked = isRevealed && answer.choice === index;
+      const classes = ["choice"];
+      if (isCorrect) classes.push("correct");
+      if (isPicked) classes.push("picked");
+      if (isPicked && !isCorrect) classes.push("incorrect");
+      return `<button class="${classes.join(" ")}" type="button" data-choice="${index}" ${isRevealed ? "disabled" : ""}>
+        <span class="letter">${isCorrect ? "✓" : String.fromCharCode(65 + index)}</span><span>${esc(option)}</span>
+      </button>`;
+    });
+    const feedback = isRevealed
+      ? `<div class="feedback" role="status" tabindex="-1">
+        <strong>${answer.choice === question.correct ? "Correct!" : "Answer"} · ${esc(correctAnswer)}</strong>
+        ${esc(question.detail)} <a href="${esc(question.url)}" target="_blank" rel="noopener">Read the source</a>
+      </div>`
+      : '<button class="text-btn reveal-button" id="reveal-skip" type="button">Reveal without guessing</button>';
+    questionContent.innerHTML = `
+      <div class="mystery-panel">
+        <div class="mystery-icon" aria-hidden="true"><div>
+          <div class="q ${isRevealed && stat.length > 4 ? "long-stat" : ""}">${isRevealed ? esc(stat) : "?"}</div>
+          <div class="mini">${isRevealed ? "REVEALED" : "QUESTION"}</div>
+        </div></div>
+        <div>
+          <div class="era">${esc(question.era)} · ${esc(question.difficulty.toUpperCase())}</div>
+          <h3>${esc(isRevealed ? correctAnswer : question.title)}</h3>
+          <p>${esc(question.clue)}</p>
+        </div>
+      </div>
+      <div class="choice-list" role="group" aria-label="Cricket question options">${choices.join("")}</div>
+      ${feedback}`;
+    questionContent.querySelectorAll("[data-choice]").forEach(button => {
+      button.onclick = () => reveal(Number(button.dataset.choice));
+    });
+    el("reveal-skip")?.addEventListener("click", () => reveal(null));
+  }
+
+  function reveal(choice) {
+    if (rollover() || !dailyQuestion || answer) return;
+    const { date: questionDate, question } = dailyQuestion;
+    answer = {id: question.id, date: questionDate, choice};
+    try { storage.setItem(QUESTION_ANSWER_KEY, JSON.stringify(answer)); } catch {}
+    track("cricket_question_answered", {
+      question_id: question.id,
+      mode: "daily",
+      action: choice === null ? "reveal" : "choice",
+      choice,
+      correct: choice === question.correct,
+    });
+    renderQuestion();
+    questionContent.querySelector(".feedback")?.focus({preventScroll: true});
+  }
 
   function renderDebate() {
     const d = snapshot?.debate ?? dailyDebate();
@@ -62,7 +115,6 @@ function reveal(choice){
       </article>`).join("")}</div>
       <p role="status">${error ? esc(error) : loading ? (snapshot ? "Saving your pick…" : "Loading today’s debate…") : hasVote ? `${snapshot.total} community ${snapshot.total === 1 ? "vote" : "votes"} today` : "Choose a player to see today’s community votes."}</p>
       ${error ? '<button class="text-btn" id="debate-retry">Refresh debate</button>' : ""}`;
-    el("vote-note").textContent = "One community vote per person each day.";
     el("debate-content").querySelectorAll("[data-vote]").forEach(button => button.onclick = () => vote(Number(button.dataset.vote)));
     el("debate-retry")?.addEventListener("click", () => loadDebate());
   }
@@ -93,7 +145,7 @@ function reveal(choice){
         throw new Error("Could not read community votes. Please refresh the debate.");
       }
       if (currentRequest !== requestId) return;
-      if (date !== body.date) { date = body.date; renderDiscovery(); }
+      date = body.date;
       snapshot = body;
       if (choice !== undefined && previous !== body.choice) track(previous === 0 || previous === 1 ? "selection_debate_changed" : "selection_debate_voted", {debate_id: body.debate.id, choice: body.choice});
     } catch (failure) {
@@ -115,46 +167,33 @@ function reveal(choice){
   }
   function rollover() {
     const today = utcToday();
-    if (date === today) return false;
+    if (browserDate === today) return false;
+    browserDate = today;
     date = today; snapshot = null; error = ""; loading = false; requestId++;
-    renderDiscovery(); void loadDebate();
+    void loadQuestion();
+    void loadDebate();
     return true;
   }
-  function closeArchive() {
-    el("archive-list").hidden = true;
-    el("archive-toggle").setAttribute("aria-expanded", "false");
-    el("archive-toggle").textContent = "Explore the archive";
-    el("archive-toggle").focus();
-  }
-  el("archive-toggle").onclick = () => {
-    if (!el("archive-list").hidden) return closeArchive();
-    el("archive-list").hidden = false;
-    el("archive-toggle").setAttribute("aria-expanded", "true");
-    el("archive-toggle").textContent = "Hide archive";
-    track("archive_opened"); renderArchive();
-    el("archive-heading").focus({preventScroll: true});
-    el("archive-list").scrollIntoView({block: "start"});
-  };
-  el("archive-close").onclick = closeArchive;
-  for (const id of ["archive-topic", "archive-difficulty", "archive-status"]) el(id).onchange = () => {archivePage = 0; renderArchive();};
-  for (const [id, offset] of [["archive-prev", -1], ["archive-next", 1]]) el(id).onclick = () => {
-    archivePage += offset; renderArchive(); el("archive-heading").focus({preventScroll: true});
-    el("archive-list").scrollIntoView({block: "start"});
-  };
+
   window.addEventListener("focus", () => {if (!rollover()) void loadDebate();});
   document.addEventListener("visibilitychange", () => {if (document.visibilityState === "visible") rollover();});
   window.addEventListener("storage", event => {
-    if (event.key === "ashes50.archive.v1") {state.discoveries = readDiscoveries(storage); renderDiscovery();}
+    if (event.key === QUESTION_ANSWER_KEY || event.key === LEGACY_ARCHIVE_KEY) restoreAnswer();
   });
   setInterval(() => {if (document.visibilityState === "visible") rollover();}, 30000);
-  renderDiscovery(); void loadDebate();
   if (typeof IntersectionObserver === "function") {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) {
-        track(entry.target.id === "discovery" ? "cricket_archive_seen" : "selection_debate_seen", entry.target.id === "discovery" ? {question_id: dailyLegend().id} : {debate_id: dailyDebate().id});
-        observer.unobserve(entry.target);
-      }
+    const questionObserver = new IntersectionObserver(([entry]) => {
+      questionVisible = entry.isIntersecting;
+      trackQuestionSeen();
     }, {threshold: 0.25});
-    observer.observe(el("discovery")); observer.observe(el("debate"));
+    questionObserver.observe(el("daily-question"));
+    const debateObserver = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      track("selection_debate_seen", {debate_id: dailyDebate().id});
+      debateObserver.disconnect();
+    }, {threshold: 0.25});
+    debateObserver.observe(el("debate"));
   }
+  void loadQuestion();
+  void loadDebate();
 }

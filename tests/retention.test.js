@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {ARCHIVE_QUESTIONS, ARCHIVE_SCHEDULE, RETENTION_LAUNCH_DATE, questionForDate, debateForDate, readDiscoveries, utcToday} from '../site/shared/retention.js';
+import {RETENTION_LAUNCH_DATE, debateForDate, readQuestionAnswer, utcToday, QUESTION_ANSWER_KEY} from '../site/shared/retention.js';
+import {ARCHIVE_QUESTIONS, ARCHIVE_SCHEDULE, questionForDate} from '../functions/_lib/daily-question.js';
+import {onRequestGet as getDailyQuestion} from '../functions/api/daily-question.js';
 import {debateSnapshot, onRequestPost, onRequestGet} from '../functions/api/selection-debate.js';
 function database() {
  const sql = new DatabaseSync(':memory:');
@@ -22,10 +24,26 @@ test('200 immutable slots, authored choices and UTC boundary',()=>{
  assert.throws(()=>questionForDate('2026-02-30'));
  assert.equal(questionForDate(new Date('2026-12-19T00:30:00+01:00').toISOString().slice(0,10)).id,ARCHIVE_SCHEDULE[0]);
 });
-test('discoveries retain zero-index choices and reveal state; malformed storage recovers',()=>{
- const entries={[ARCHIVE_SCHEDULE[0]]:{choice:0,date:'2026-12-18'},[ARCHIVE_SCHEDULE[1]]:{choice:null,date:'2026-12-18'},unknown:{choice:0,date:'2026-12-18'}};
- assert.equal(Object.keys(readDiscoveries({getItem:()=>JSON.stringify(entries)})).length,2);
- assert.deepEqual(readDiscoveries({getItem:()=>'{'}),{});
+test('the question endpoint only serves the current UTC question', async () => {
+ const response = getDailyQuestion({request: new Request('http://localhost/api/daily-question?date=2026-12-19')});
+ const {date, question} = await response.json();
+ assert.equal(response.headers.get('cache-control'), 'no-store');
+ assert.equal(date, utcToday());
+ assert.equal(question.id, questionForDate(date).id);
+ assert.equal(question.options.length, 3);
+ assert.equal(question.audit_note, undefined);
+});
+test('an answer or reveal is restored only for the same question and UTC date', () => {
+ const id = ARCHIVE_SCHEDULE[0];
+ const date = RETENTION_LAUNCH_DATE;
+ const storage = {getItem: key => JSON.stringify(key === QUESTION_ANSWER_KEY
+  ? {id, date, choice: null}
+  : {[id]: {date, choice: 0}})};
+ assert.equal(readQuestionAnswer(storage, id, date).choice, null);
+ assert.equal(readQuestionAnswer(storage, id, '2027-07-06'), null);
+ const legacy = {getItem: key => key === QUESTION_ANSWER_KEY ? null : JSON.stringify({[id]: {date, choice: 0}})};
+ assert.equal(readQuestionAnswer(legacy, id, date).choice, 0);
+ assert.equal(readQuestionAnswer({getItem: () => '{'}, id, date), null);
 });
 test('the debate rotates through 50 distinct matchups before repeating and preserves the first six days', () => {
  const launch = Date.parse(RETENTION_LAUNCH_DATE);
