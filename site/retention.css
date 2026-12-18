@@ -1,0 +1,138 @@
+@font-face{font-family:"Archive Inter";src:url(/fonts/Inter_400Regular.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Archive Inter";src:url(/fonts/Inter_700Bold.ttf) format("truetype");font-weight:700;font-display:swap}
+@font-face{font-family:"Archive Oswald";src:url(/fonts/Oswald_700Bold.ttf) format("truetype");font-weight:700;font-display:swap}
+.retention-grid{--deep:#153b2b;--cream:#f2edda;--paper:#fcfaf2;--gold-dark:#85691e;--text:#19291f;--muted:#586456;--line:#d8d4bf;--shadow:0 6px 22px #07171025;grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;font:16px/1.5 "Archive Inter",Arial,sans-serif;min-width:0;text-transform:none;letter-spacing:normal}
+.retention-grid h2,.retention-grid h3,.retention-grid p{margin:0}
+.retention-grid h2{font-family:"Archive Oswald",Impact,sans-serif;text-transform:uppercase;line-height:1.12;letter-spacing:.015em}
+.retention-grid h3{font-size:1rem}
+.retention-grid button,.retention-grid select{font:inherit;touch-action:manipulation}
+.retention-grid button{cursor:pointer;font-weight:700;border:1px solid transparent;border-radius:9px;min-height:44px;padding:.65rem 1rem;transition:background .15s,color .15s,border-color .15s}
+.retention-grid button:disabled{cursor:default;opacity:.65}
+.retention-grid button:hover:not(:disabled){filter:brightness(.95)}
+.retention-grid a{color:inherit}
+.retention-grid .eyebrow{font-size:.77rem;line-height:1.4;font-weight:700;letter-spacing:.095em;color:var(--gold-dark)}
+.retention-grid .muted{color:var(--muted);font-size:.85rem}
+.retention-grid .secondary{background:transparent;border-color:#aebba6;color:var(--deep)}
+.retention-grid .small{font-size:.8rem;min-height:35px;padding:.4rem .65rem}
+.retention-grid .feature{background:var(--cream);color:var(--text);border:1px solid #e5dfc9;border-radius:17px;box-shadow:var(--shadow);padding:21px;scroll-margin-top:15px;min-width:0}
+.retention-grid .feature-header{display:flex;justify-content:space-between;align-items:start;gap:10px;margin-bottom:17px}
+.retention-grid .feature-header h2{margin-top:4px;font-size:clamp(1.35rem,2vw,1.75rem)}
+.retention-grid .muted{color:var(--muted);font-size:.85rem}
+.retention-grid .mystery-panel{position:relative;background:linear-gradient(115deg,#214535,#102f23);color:#f9f4df;border:1px solid #204f37;border-radius:12px;overflow:hidden;display:flex;gap:17px;align-items:center;padding:19px;margin-bottom:12px;min-height:130px}
+.retention-grid .mystery-panel:after{content:"";position:absolute;width:170px;height:115px;right:-28px;bottom:-42px;border:1px solid #ffffff1b;border-radius:50%;pointer-events:none}
+.retention-grid .mystery-icon{flex:none;width:77px;height:88px;background:#ffffff0b;border:1px solid #dcc36870;border-radius:8px;display:grid;place-items:center;text-align:center}
+.retention-grid .mystery-icon .q{font-family:"Archive Oswald",sans-serif;font-size:2.7rem;line-height:1;color:#f1d677}
+.retention-grid .mystery-icon .mini{font-size:.63rem;letter-spacing:.08em;color:#eee3ba}
+.retention-grid .mystery-panel .era{font-size:.73rem;font-weight:700;color:#e0c976;letter-spacing:.05em}
+.retention-grid .mystery-panel h3{font-size:1.18rem;line-height:1.35;margin:5px 0}
+.retention-grid .mystery-panel p{font-size:.83rem;color:#d4e2cc}
+.retention-grid .choice-list{display:grid;grid-template-columns:1fr;gap:7px}
+.retention-grid .choice{background:var(--paper);border:1px solid #d7d4bf;color:var(--text);font-size:.9rem;text-align:left;display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px}
+.retention-grid .choice:hover:not(:disabled){border-color:#5d7758;background:#f3f6e9}
+.retention-grid .choice .letter{border:1px solid #d8d3bd;border-radius:5px;width:23px;height:23px;display:grid;place-items:center;flex:none;color:#596650;font-size:.75rem}
+.retention-grid .choice.correct{background:#deebd9;border-color:#89b083}
+.retention-grid .choice.incorrect{background:#f4e4d9;border-color:#c7a691}
+.retention-grid .choice.picked .letter{background:var(--deep);color:#fff;border-color:var(--deep)}
+.retention-grid .choice:disabled{opacity:1}
+.retention-grid .reveal-button{font-size:.8rem;margin-top:8px;padding:0;min-height:32px}
+.retention-grid .text-btn{border:0;background:none;color:#254e37;text-decoration:underline;text-underline-offset:3px;font-weight:700;padding:0;min-height:32px;font-size:.84rem}
+.retention-grid .feedback{margin-top:12px;padding:12px;border-left:3px solid #729b67;background:#e3ebd9;border-radius:5px;font-size:.9rem}
+.retention-grid .feedback strong{display:block;margin-bottom:4px}
+.retention-grid .feedback a{font-size:.8rem;font-weight:700}
+.retention-grid .archive-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:14px;padding-top:9px}
+.retention-grid .archive-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
+.retention-grid .archive-items button{font-size:.78rem;background:var(--paper);color:var(--text);border:1px solid var(--line);padding:8px 9px;text-align:left;min-height:40px;overflow-wrap:anywhere}
+.retention-grid .archive-items button.current{border-color:#5b7c61;background:#e2ead9}
+.retention-grid .archive-items .archive-status{display:block;color:var(--muted);font-weight:400;font-size:.71rem}
+.retention-grid .archive-back{font-size:.84rem;margin-top:10px}
+.retention-grid .debate{margin-top:16px}
+.retention-grid .debate .feature-header p.muted{margin-top:6px}
+.retention-grid .debate-question{font-size:1.03rem;font-weight:700;margin-bottom:11px}
+.retention-grid .debate-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.retention-grid .candidate{border:1px solid #d6d0b8;background:var(--paper);border-radius:11px;padding:16px;display:flex;flex-direction:column;gap:8px;position:relative}
+.retention-grid .candidate .candidate-title{display:flex;align-items:center;gap:11px}
+.retention-grid .initial{font-family:"Archive Oswald",sans-serif;font-size:1.45rem;display:grid;place-items:center;background:#dedfc9;border:1px solid #c7c9b0;border-radius:8px;width:46px;height:48px;color:var(--deep);flex:none}
+.retention-grid .candidate h3{font-size:1.15rem}
+.retention-grid .candidate p{color:#54614e;font-size:.85rem}
+.retention-grid .candidate button{margin-top:auto;color:var(--deep);background:#eaecde;border:1px solid #d0d4bd;font-size:.85rem}
+.retention-grid .candidate.selected{border:2px solid #557d4b;padding:15px}
+.retention-grid .candidate.selected button{background:#315f40;color:#fff}
+.retention-grid .vote-bar{height:8px;background:#dddcc9;border-radius:4px;overflow:hidden}
+.retention-grid .vote-bar>div{background:#608557;height:100%;border-radius:4px}
+.retention-grid .candidate:nth-child(2) .vote-bar>div{background:#b5a05b}
+.retention-grid .votestats{display:flex;align-items:center;justify-content:space-between;font-size:.8rem}
+.retention-grid .debate-footer{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.retention-grid .debate-footer a{color:#315d3d;font-weight:700;font-size:.85rem}
+ .retention-grid{align-items:stretch}
+ .retention-grid .debate{margin-top:0}
+.retention-grid .debate{display:flex;flex-direction:column}
+.retention-grid .debate-grid{grid-template-columns:1fr;gap:10px}
+.retention-grid .debate-question{margin:0 0 16px;line-height:1.4}
+.retention-grid .candidate{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px}
+.retention-grid .candidate.selected{padding:12px}
+.retention-grid .candidate-title{min-width:0}
+.retention-grid .candidate h3{font-size:1.04rem;overflow-wrap:anywhere}
+.retention-grid .candidate p{font-size:.81rem}
+.retention-grid .candidate button{margin-top:0;min-width:105px;white-space:nowrap}
+.retention-grid .candidate-results{grid-column:1/-1}
+.retention-grid .candidate-results .votestats{margin:0 0 5px}
+.retention-grid .debate-footer{margin-top:auto;padding-top:16px;border-top:0;gap:8px;font-size:.83rem}
+.retention-grid .debate-footer a{font-size:.83rem}
+.retention-grid #debate-content{margin-bottom:15px}
+.retention-grid .archive-panel{grid-column:1/-1}
+.retention-grid .archive-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.retention-grid .archive-filters label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:700}
+.retention-grid .archive-filters select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 32px 9px 11px;color:var(--text);background:var(--paper);appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23586456' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;min-height:44px}
+.retention-grid .archive-panel .archive-items{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.retention-grid .archive-panel .archive-items button{font-size:.88rem;padding:11px;min-height:62px}
+.retention-grid .archive-panel .archive-status{font-size:.75rem;margin-top:4px}
+.retention-grid .archive-pagination{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.retention-grid .archive-pagination>div{display:flex;gap:7px}
+.retention-grid .archive-empty{padding:14px 0}
+.retention-grid .mystery-panel>div:nth-child(2){min-width:0}
+.retention-grid .mystery-icon .q.long-stat{font-size:1.65rem;overflow-wrap:anywhere;max-width:70px}
+.retention-grid .choice>span:last-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1030px){.retention-grid .archive-panel .archive-items{grid-template-columns:repeat(2,minmax(0,1fr))}
+.retention-grid .candidate button{min-width:0;padding:8px 10px}
+}
+@media(max-width:720px){.retention-grid .archive-filters{grid-template-columns:1fr 1fr;gap:8px}
+.retention-grid .archive-filters label:last-child{grid-column:1/-1}
+.retention-grid .archive-panel .archive-items{grid-template-columns:1fr}
+.retention-grid .archive-panel .archive-items button{min-height:55px}
+.retention-grid .archive-panel .feature-header{align-items:center}
+.retention-grid .archive-panel h2{font-size:1.35rem}
+.retention-grid .candidate{padding:10px}
+.retention-grid .candidate.selected{padding:9px}
+.retention-grid .candidate-title{gap:8px}
+.retention-grid .candidate button{font-size:.8rem}
+.retention-grid .candidate h3{font-size:.98rem}
+.retention-grid .debate-footer{padding-top:10px}
+.retention-grid .mystery-icon .q.long-stat{font-size:1.3rem;max-width:52px}
+.retention-grid .archive-pagination{flex-wrap:wrap}
+}
+@media(max-width:360px){.retention-grid .initial{width:34px;height:36px;font-size:1.15rem}
+.retention-grid .candidate{gap:7px}
+.retention-grid .candidate button{padding:8px 7px;font-size:.76rem}
+.retention-grid .archive-pagination .muted{font-size:.76rem}
+.retention-grid .archive-filters{grid-template-columns:1fr}
+}
+.retention-grid .mystery-icon .q{font-size:2.2rem;max-width:100%;overflow-wrap:anywhere}
+.retention-grid .mystery-icon .q.long-stat{font-size:1.65rem}
+@media(max-width:720px){.retention-grid .mystery-icon .q{font-size:1.85rem}
+.retention-grid .mystery-icon .q.long-stat{font-size:1.3rem}
+}
+@media(max-width:420px){.retention-grid .candidate{grid-template-columns:minmax(0,1fr);gap:9px}
+.retention-grid .candidate button{width:100%;min-height:42px}
+.retention-grid .candidate h3{overflow-wrap:normal}
+.retention-grid .candidate p{font-size:.82rem}
+.retention-grid .candidate-title{gap:10px}
+.retention-grid .candidate-results{grid-column:auto}
+}
+
+
+@media(max-width:1030px){.retention-grid .feature{padding:17px}}
+@media(max-width:720px){.retention-grid{grid-template-columns:minmax(0,1fr);gap:11px}.retention-grid .feature{padding:15px}.retention-grid .mystery-panel{padding:14px;gap:12px}.retention-grid .mystery-icon{width:64px;height:74px}.retention-grid .mystery-panel h3{font-size:1.06rem}.retention-grid .feature-header{margin-bottom:13px}}
+@media(prefers-reduced-motion:reduce){.retention-grid *{scroll-behavior:auto!important;transition:none!important}}
+
+.retention-grid h3{font-family:"Archive Inter",Arial,sans-serif;text-transform:none;letter-spacing:normal}
+.retention-grid button{box-shadow:none;background-image:none}

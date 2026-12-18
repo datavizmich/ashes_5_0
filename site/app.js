@@ -1,3 +1,4 @@
+import { initRetention } from "./ui/retention.js?v=20261218";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
 import { WORLD_CUP_SQUADS } from "./data/wc-squads.js";
 import {
@@ -8077,6 +8078,7 @@ function init() {
   }
   if (currentPageKey === "home") {
     initDailyHub({ root: els.homeView, participantId: STATE.daily.participantId, track: trackStandardEvent });
+    initRetention({ root: els.homeView, participantId: STATE.daily.participantId, track: trackEvent });
   } else if (["ashes", "worldCup"].includes(currentPageKey ?? "")) {
     const summaryCompetition = currentPageKey === "worldCup" ? "worldcup" : "ashes";
     const onDailyRoute = routeType === "daily" || currentPageKey === "daily" || routeType === "world-cup-daily" || currentPageKey === "worldCupDaily";
