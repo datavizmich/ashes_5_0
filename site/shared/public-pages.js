@@ -36,7 +36,7 @@ export const PUBLIC_PAGE_DEFS = {
     path: "/leaderboard",
     title: "Community Picks | Ashes 5-0",
     description:
-      "See which Ashes players are selected most often in completed teams, daily challenges, and community drafts.",
+      "See which Ashes players are selected most often in full Ashes drafts and friend challenges.",
   },
   worldCupDaily: {
     key: "worldCupDaily",
@@ -50,7 +50,7 @@ export const PUBLIC_PAGE_DEFS = {
     path: "/world-cup/leaderboard",
     title: "World Cup Community Picks | Ashes 5-0",
     description:
-      "See which World Cup ODI players are selected most often in completed XIs, daily challenges, and community drafts.",
+      "See which World Cup ODI players are selected most often in full World Cup drafts.",
   },
   howToPlay: {
     key: "howToPlay",

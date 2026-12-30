@@ -40,9 +40,9 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=20261129-records-2" />
-    <link rel="stylesheet" href="/retention.css?v=daily-question" />
-    <script type="module" src="/app.js?v=daily-question"></script>
+    <link rel="stylesheet" href="/styles.css?v=match-worm" />
+    <link rel="stylesheet" href="/retention.css?v=question-results" />
+    <script type="module" src="/app.js?v=match-worm"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -68,7 +68,7 @@
         <a class="site-nav-link" href="/daily" data-nav-link="daily">Ashes Daily</a>
         <a class="site-nav-link" href="/world-cup/daily" data-nav-link="worldCupDaily">World Cup Daily</a>
         <a class="site-nav-link" href="/#draft-modes" data-nav-link="draft">Full Drafts</a>
-        <a class="site-nav-link" href="/leaderboard" data-nav-link="leaderboard">Community Picks</a>
+        <a class="site-nav-link" href="/leaderboard" data-nav-link="leaderboard" data-nav-leaderboard>Community Picks</a>
         <a class="site-nav-link" href="/how-to-play" data-nav-link="howToPlay">How to Play</a>
       </div>
     </nav>
@@ -184,7 +184,7 @@
               hidden
               title="Build your XI, generate a private link and challenge a friend over five Tests."
             >
-              <span class="feature-action-label">Challenge a friend</span>
+              Challenge a friend
             </button>
             <button
               class="secondary feature-action"
@@ -192,14 +192,10 @@
               type="button"
               title="Play the ranked Daily Ashes Challenge with the same hidden roll sequence as everyone else."
             >
-              <span class="feature-action-label">Daily challenge</span>
-              <span class="feature-badge" aria-hidden="true">NEW</span>
+              Daily challenge
             </button>
             <button class="secondary" data-home-leaderboard type="button">Community picks</button>
-            <button class="secondary feature-action-badge-only" data-home-competition type="button">
-              World Cup mode
-              <span class="feature-badge" aria-hidden="true">NEW</span>
-            </button>
+            <button class="secondary" data-home-competition type="button">World Cup mode</button>
           </div>
         </section>
       </section>
@@ -214,8 +210,12 @@
             <p class="eyebrow">Community picks</p>
             <h2 class="hero-title" data-leaderboard-title>See which Ashes players appear most often in completed XIs.</h2>
             <p class="lede" data-leaderboard-lede>
-              See which players are chosen most often across completed solo XIs, Daily Challenges, challenge teams and community drafts.
+              See which players are chosen most often in full Ashes drafts and friend challenges.
             </p>
+            <nav class="leaderboard-competitions" aria-label="Community Picks competition">
+              <a class="site-nav-link" href="/leaderboard" data-leaderboard-ashes>Ashes</a>
+              <a class="site-nav-link" href="/world-cup/leaderboard" data-leaderboard-worldcup>World Cup</a>
+            </nav>
           </div>
           <div class="hero-card">
             <div class="stat">
@@ -240,7 +240,7 @@
               <h2>Completed XI selections</h2>
             </div>
             <p class="panel-subtitle" data-leaderboard-status>
-              Rankings update as more completed teams are recorded. Daily Challenge picks are counted once a daily XI is finished.
+              Counts reflect recorded full Ashes drafts and friend challenges.
             </p>
           </div>
 
@@ -353,7 +353,6 @@
           <button class="secondary" data-start-series type="button" hidden>Simulate the series</button>
           <a class="secondary button-link" data-daily-route-switch href="/world-cup/daily" hidden>
             Try the World Cup daily
-            <span class="feature-badge feature-badge-inline" aria-hidden="true">NEW</span>
           </a>
         </section>
 
@@ -416,6 +415,8 @@
         </section>
       </section>
 
+      <section class="view panel match-worm live-worm" aria-label="Match simulation" data-match-playback hidden></section>
+
       <section class="view series-view" data-series-view hidden>
         <header class="topbar">
           <button class="ghost" data-back-builder type="button">Back to XI</button>
@@ -446,7 +447,7 @@
           <div class="panel-header">
             <div>
               <p class="panel-kicker">Simulation</p>
-              <h2>Reveal the series</h2>
+              <h2 data-series-controls-title>Reveal the series</h2>
             </div>
             <p class="panel-subtitle">Step through one game at a time or show every result at once.</p>
           </div>
@@ -494,10 +495,10 @@
         <details class="panel collapsible-panel series-insights-panel" data-series-insights-panel>
           <summary class="panel-header collapsible-summary">
             <div>
-              <p class="panel-kicker">Series insights</p>
+              <p class="panel-kicker" data-series-insights-kicker>Series insights</p>
               <h2>Performance summary</h2>
             </div>
-            <p class="panel-subtitle">Runs, wickets, and tournament context.</p>
+            <p class="panel-subtitle">Runs, wickets, and standout performances.</p>
           </summary>
           <div class="collapsible-body series-insights" data-series-insights></div>
         </details>
@@ -505,7 +506,7 @@
         <section class="panel actions-panel" data-series-actions hidden>
           <div class="panel-header">
             <div>
-              <p class="panel-kicker">Series complete</p>
+              <p class="panel-kicker" data-series-actions-kicker>Series complete</p>
               <h2>What next?</h2>
             </div>
           </div>
@@ -513,7 +514,6 @@
             <button class="primary" data-play-again type="button">Play again</button>
             <a class="secondary button-link" data-daily-route-switch-series href="/world-cup/daily" hidden>
               Try the World Cup daily
-              <span class="feature-badge feature-badge-inline" aria-hidden="true">NEW</span>
             </a>
             <a class="secondary button-link" data-daily-full-draft href="/ashes?mode=classic" hidden>Full Ashes Draft</a>
             <a class="secondary button-link" data-daily-question-link href="/#daily-question" hidden>Mystery Cricketer</a>

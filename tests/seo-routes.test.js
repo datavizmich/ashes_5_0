@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { onRequest as canonicalRedirect } from "../functions/_middleware.js";
 import { onRequestGet as aboutRoute } from "../functions/about.js";
 import { onRequestGet as ashesRoute } from "../functions/ashes.js";
 import { onRequestGet as challengeLandingRoute } from "../functions/challenge.js";
@@ -274,6 +275,13 @@ test("how-to-play and about routes expose stable crawler-facing sections", async
   assert.match(howToPlay.html, /Community picks/u);
 
   const about = await renderRoute(aboutRoute, "/about");
+  const aboutActions = about.html.match(/<div[^>]*data-about-actions[^>]*>[\s\S]*?<\/div>/u)?.[0];
+  assert.ok(aboutActions);
+  assert.doesNotMatch(aboutActions, /\bhidden\b/u);
+  assert.match(aboutActions, /href="\/ashes">Play the Ashes draft<\/a>/u);
+  assert.match(aboutActions, /href="\/daily">Play today’s challenge<\/a>/u);
+  assert.match(about.html, /data-home-primary-cta/u);
+  assert.match(about.html, /data-home-secondary-cta/u);
   assert.match(about.html, /What is Ashes 5-0\?/u);
   assert.match(about.html, /Game Modes/u);
   assert.match(about.html, /Simulations and Ratings/u);
@@ -304,6 +312,8 @@ test("leaderboard route uses neutral loading content instead of zero placeholder
 
   assert.match(html, /Loading picks…/u);
   assert.doesNotMatch(html, />0<\/strong>/u);
+  assert.match(html, /href="\/leaderboard" data-leaderboard-ashes aria-current="page"/u);
+  assert.match(html, /href="\/world-cup\/leaderboard" data-leaderboard-worldcup>World Cup/u);
 });
 
 test("world cup leaderboard route uses world-cup-specific heading language", async () => {
@@ -314,6 +324,15 @@ test("world cup leaderboard route uses world-cup-specific heading language", asy
   assert.match(html, /Community Picks/u);
   assert.match(html, /Loading picks…/u);
   assert.doesNotMatch(html, /Ashes players appear most often/u);
+  assert.match(html, /href="\/leaderboard" data-leaderboard-ashes>Ashes/u);
+  assert.match(html, /href="\/world-cup\/leaderboard" data-leaderboard-worldcup aria-current="page"/u);
+});
+
+test("Community Picks in the primary menu leads to the World Cup rankings on World Cup routes", async () => {
+  for (const key of ["worldCup", "worldCupDaily", "worldCupLeaderboard"]) {
+    const { html } = await renderRoute(ROUTE_HANDLERS[key], PUBLIC_PAGE_DEFS[key].path);
+    assert.match(extractPrimaryNavHtml(html), /href="\/world-cup\/leaderboard" data-nav-link="leaderboard"/u);
+  }
 });
 
 test("robots.txt allows crawling and points at the canonical sitemap", () => {
@@ -362,5 +381,34 @@ test("public page canonicals use the canonical HTTPS non-www hostname", () => {
     const canonical = canonicalUrlForPageKey(pageKey);
     assert.match(canonical, /^https:\/\/ashes-5-0\.co\.uk\//u);
     assert.doesNotMatch(canonical, /www\./u);
+  }
+});
+
+test("production aliases permanently redirect to the canonical origin with the same path and query", () => {
+  const path = "/ashes?mode=memory&name=First%20XI&pick=1&pick=2";
+  const origins = [
+    "http://www.ashes-5-0.co.uk",
+    "https://www.ashes-5-0.co.uk",
+    "https://ashes-5-0.pages.dev",
+  ];
+
+  for (const origin of origins) {
+    for (const method of ["GET", "HEAD", "POST"]) {
+      const request = new Request(`${origin}${path}`, { method });
+      const response = canonicalRedirect({ request, next: () => assert.fail(`Expected a redirect for ${request.url}`) });
+      assert.equal(response.status, method === "POST" ? 308 : 301);
+      assert.equal(response.headers.get("location"), `https://ashes-5-0.co.uk${path}`);
+    }
+  }
+});
+
+test("canonical requests, local development, and Pages previews continue to their handlers", () => {
+  const response = new Response("normal response");
+  for (const url of [
+    "https://ashes-5-0.co.uk/",
+    "http://localhost:8788/",
+    "https://preview.ashes-5-0.pages.dev/",
+  ]) {
+    assert.equal(canonicalRedirect({ request: new Request(url), next: () => response }), response);
   }
 });

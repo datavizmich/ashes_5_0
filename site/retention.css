@@ -32,7 +32,11 @@
 .retention-grid .choice.incorrect{background:#f4e4d9;border-color:#c7a691}
 .retention-grid .choice.picked .letter{background:var(--deep);color:#fff;border-color:var(--deep)}
 .retention-grid .choice:disabled{opacity:1}
-.retention-grid .reveal-button{font-size:.8rem;margin-top:8px;padding:0;min-height:32px}
+.retention-grid .choice-content{flex:1}
+.retention-grid .choice-summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.retention-grid .choice-summary>span{min-width:0;overflow-wrap:anywhere}
+.retention-grid .choice-content .vote-bar{margin-top:5px}
+.retention-grid .question-votes{margin-top:8px}
 .retention-grid .text-btn{border:0;background:none;color:#254e37;text-decoration:underline;text-underline-offset:3px;font-weight:700;padding:0;min-height:32px;font-size:.84rem}
 .retention-grid .feedback{margin-top:12px;padding:12px;border-left:3px solid #729b67;background:#e3ebd9;border-radius:5px;font-size:.9rem}
 .retention-grid .feedback strong{display:block;margin-bottom:4px}
@@ -48,9 +52,9 @@
 .retention-grid .candidate button{margin-top:auto;color:var(--deep);background:#eaecde;border:1px solid #d0d4bd;font-size:.85rem}
 .retention-grid .candidate.selected{border:2px solid #557d4b;padding:15px}
 .retention-grid .candidate.selected button{background:#315f40;color:#fff}
-.retention-grid .vote-bar{height:8px;background:#dddcc9;border-radius:4px;overflow:hidden}
-.retention-grid .vote-bar>div{background:#608557;height:100%;border-radius:4px}
-.retention-grid .candidate:nth-child(2) .vote-bar>div{background:#b5a05b}
+.retention-grid .vote-bar{display:block;height:8px;background:#dddcc9;border-radius:4px;overflow:hidden}
+.retention-grid .vote-bar>span{display:block;background:#608557;height:100%;border-radius:4px}
+.retention-grid .candidate:nth-child(2) .vote-bar>span{background:#b5a05b}
 .retention-grid .votestats{display:flex;align-items:center;justify-content:space-between;font-size:.8rem}
  .retention-grid{align-items:stretch}
  .retention-grid .debate{margin-top:0}

@@ -297,6 +297,12 @@ export async function createTeam(db, team, source, createdAt) {
     ),
   ];
 
+  if (team.draftPickOpportunities) {
+    statements.push(db.prepare(
+      `INSERT INTO draft_pick_opportunities (team_id, picks_json) VALUES (?1, ?2)`,
+    ).bind(team.submissionKey, JSON.stringify(team.draftPickOpportunities)));
+  }
+
   await db.batch(statements);
   return await fetchTeamBySubmissionKey(db, team.submissionKey);
 }

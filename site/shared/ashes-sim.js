@@ -1,3 +1,5 @@
+import { createSeededRandom } from "./seeded-random.js";
+
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
@@ -5,21 +7,6 @@ function clamp(value, min, max) {
 function average(values) {
   if (!values.length) return 0;
   return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-function createSeededRandom(seedText) {
-  let seed = 1779033703 ^ String(seedText ?? "").length;
-  for (let index = 0; index < String(seedText ?? "").length; index += 1) {
-    seed = Math.imul(seed ^ String(seedText)[index].charCodeAt(0), 3432918353);
-    seed = (seed << 13) | (seed >>> 19);
-  }
-
-  return () => {
-    seed = Math.imul(seed ^ (seed >>> 16), 2246822507);
-    seed = Math.imul(seed ^ (seed >>> 13), 3266489909);
-    seed ^= seed >>> 16;
-    return (seed >>> 0) / 4294967296;
-  };
 }
 
 function normalRandom(rng) {
@@ -1263,6 +1250,7 @@ export function buildSingleTestSeries(userLineup, oppositionLineup, conditions =
 
   const matchRecord = {
     format: "tests",
+    ballLimit: testMatchBallBudget(conditions),
     matchNumber: 1,
     testNumber: 1,
     venue: venueLabel,

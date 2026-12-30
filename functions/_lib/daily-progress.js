@@ -37,7 +37,10 @@ export async function loadDailyProgress(db, participantId, today) {
     displayName: normalizeDisplayName(row.display_name) || 'Anonymous',
     days: Number(row.length), lastDay: row.last_day,
   }));
-  if (!participantId) return { topStreaks, personal: null };
+  return { topStreaks, personal: participantId ? await loadPersonalDailyProgress(db, participantId, today) : null };
+}
+
+export async function loadPersonalDailyProgress(db, participantId, today) {
   const records = await db.prepare(`SELECT challenge_id, completed_at,
       CASE WHEN substr(challenge_id, -10) >= date(?2, '-6 days') AND json_valid(result_json)
         THEN json_extract(result_json, '$.matches[0].result') END AS outcome
@@ -62,5 +65,5 @@ export async function loadDailyProgress(db, participantId, today) {
     else if (row.outcome === 'loss') lastSevenDays[competition].losses += 1;
     else if (row.outcome === 'draw') lastSevenDays[competition].draws += 1;
   }
-  return { topStreaks, personal: { ...dailyHistoryStats(history, today), gamesPlayed: rows.length, history, lastSevenDays } };
+  return { ...dailyHistoryStats(history, today), gamesPlayed: rows.length, history, lastSevenDays };
 }
