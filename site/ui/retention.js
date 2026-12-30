@@ -4,13 +4,14 @@ export function initRetention({root, participantId, track = () => {}}) {
   if (!root?.querySelector(".retention-grid")) return;
   const el = id => root.querySelector(`#${id}`);
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const voteBar = percent => `<span class="vote-bar" aria-hidden="true"><span style="width:${percent}%"></span></span>`;
   const questionContent = el("daily-question-content");
   let storage;
   try { storage = window.localStorage; } catch {}
   let browserDate = utcToday();
   let date = browserDate;
   let snapshot = null, loading = false, error = "", requestId = 0;
-  let dailyQuestion = null, answer = null, questionRequest = 0;
+  let dailyQuestion = null, questionRequest = 0, questionSaving = false, questionError = "";
   let questionVisible = false, lastQuestionSeen = "";
   const dailyDebate = () => debateForDate(date);
 
@@ -20,18 +21,36 @@ export function initRetention({root, participantId, track = () => {}}) {
     track("cricket_archive_seen", {question_id: dailyQuestion.question.id});
   }
 
+  async function readQuestion(response) {
+    if (!response.ok) throw new Error("Question unavailable");
+    const payload = await response.json();
+    const { question, answer } = payload;
+    if (!Array.isArray(question?.options) || (answer !== null && (
+      !Number.isInteger(answer?.choice) || answer.choice < 0 || answer.choice >= question.options.length
+      || !Number.isInteger(answer.total) || answer.total < 1
+      || !Array.isArray(answer.percentages) || answer.percentages.length !== question.options.length
+      || !answer.percentages.every(percent => Number.isInteger(percent) && percent >= 0 && percent <= 100)
+    ))) throw new Error("Invalid question response");
+    return payload;
+  }
+
   async function loadQuestion() {
     const request = ++questionRequest;
     dailyQuestion = null;
+    questionSaving = false;
+    questionError = "";
     questionContent.innerHTML = '<p role="status">Loading today’s question…</p>';
     try {
-      const response = await fetch("/api/daily-question", {signal: AbortSignal.timeout(12000)});
-      if (!response.ok) throw new Error("Question unavailable");
-      const payload = await response.json();
+      const response = await fetch(`/api/daily-question?participantId=${encodeURIComponent(participantId)}`, {
+        cache: "no-store", signal: AbortSignal.timeout(12000),
+      });
+      const payload = await readQuestion(response);
       if (request !== questionRequest) return;
       dailyQuestion = payload;
-      restoreAnswer();
       trackQuestionSeen();
+      renderQuestion();
+      const restored = !payload.answer && readQuestionAnswer(storage, payload.question.id, payload.date);
+      if (restored) void guess(restored.choice, true);
     } catch {
       if (request !== questionRequest) return;
       dailyQuestion = null;
@@ -40,14 +59,8 @@ export function initRetention({root, participantId, track = () => {}}) {
     }
   }
 
-  function restoreAnswer() {
-    if (!dailyQuestion) return;
-    answer = readQuestionAnswer(storage, dailyQuestion.question.id, dailyQuestion.date);
-    renderQuestion();
-  }
-
   function renderQuestion() {
-    const { question } = dailyQuestion;
+    const { question, answer } = dailyQuestion;
     const isRevealed = answer !== null;
     const correctAnswer = question.options[question.correct];
     const stat = question.stat && question.stat.length <= 8 ? question.stat : "✓";
@@ -58,8 +71,13 @@ export function initRetention({root, participantId, track = () => {}}) {
       if (isCorrect) classes.push("correct");
       if (isPicked) classes.push("picked");
       if (isPicked && !isCorrect) classes.push("incorrect");
-      return `<button class="${classes.join(" ")}" type="button" data-choice="${index}" ${isRevealed ? "disabled" : ""}>
-        <span class="letter">${isCorrect ? "✓" : String.fromCharCode(65 + index)}</span><span>${esc(option)}</span>
+      const percent = answer?.percentages[index];
+      return `<button class="${classes.join(" ")}" type="button" data-choice="${index}" ${isRevealed || questionSaving ? "disabled" : ""}>
+        <span class="letter">${isCorrect ? "✓" : String.fromCharCode(65 + index)}</span>
+        <span class="choice-content">
+          <span class="choice-summary"><span>${esc(option)}</span>${isRevealed ? `<strong>${percent}%</strong>` : ""}</span>
+          ${isRevealed ? voteBar(percent) : ""}
+        </span>
       </button>`;
     });
     const feedback = isRevealed
@@ -67,7 +85,12 @@ export function initRetention({root, participantId, track = () => {}}) {
         <strong>${answer.choice === question.correct ? "Correct!" : "Answer"} · ${esc(correctAnswer)}</strong>
         ${esc(question.detail)} <a href="${esc(question.url)}" target="_blank" rel="noopener">Read the source</a>
       </div>`
-      : '<button class="text-btn reveal-button" id="reveal-skip" type="button">Reveal without guessing</button>';
+      : "";
+    const status = isRevealed
+      ? `<p class="muted question-votes">${answer.total} community ${answer.total === 1 ? "answer" : "answers"} today</p>`
+      : questionError || questionSaving
+        ? `<p class="muted question-votes" role="status">${esc(questionError || "Saving your guess…")}</p>`
+        : "";
     questionContent.innerHTML = `
       <div class="mystery-panel">
         <div class="mystery-icon" aria-hidden="true"><div>
@@ -81,27 +104,54 @@ export function initRetention({root, participantId, track = () => {}}) {
         </div>
       </div>
       <div class="choice-list" role="group" aria-label="Cricket question options">${choices.join("")}</div>
-      ${feedback}`;
+      ${status}${feedback}`;
     questionContent.querySelectorAll("[data-choice]").forEach(button => {
-      button.onclick = () => reveal(Number(button.dataset.choice));
+      button.onclick = () => guess(Number(button.dataset.choice));
     });
-    el("reveal-skip")?.addEventListener("click", () => reveal(null));
   }
 
-  function reveal(choice) {
-    if (rollover() || !dailyQuestion || answer) return;
+  async function guess(choice, restoring = false) {
+    if (rollover() || !dailyQuestion || dailyQuestion.answer || questionSaving) return;
     const { date: questionDate, question } = dailyQuestion;
-    answer = {id: question.id, date: questionDate, choice};
-    try { storage.setItem(QUESTION_ANSWER_KEY, JSON.stringify(answer)); } catch {}
-    track("cricket_question_answered", {
-      question_id: question.id,
-      mode: "daily",
-      action: choice === null ? "reveal" : "choice",
-      choice,
-      correct: choice === question.correct,
-    });
+    const request = ++questionRequest;
+    questionSaving = true;
+    questionError = "";
     renderQuestion();
-    questionContent.querySelector(".feedback")?.focus({preventScroll: true});
+    try {
+      const response = await fetch("/api/daily-question", {
+        method: "POST", cache: "no-store", signal: AbortSignal.timeout(12000),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: questionDate, questionId: question.id, participantId, choice }),
+      });
+      if (request !== questionRequest || rollover()) return;
+      if (response.status === 409) {
+        void loadQuestion();
+        return;
+      }
+      const payload = await readQuestion(response);
+      if (request !== questionRequest) return;
+      if (!payload.answer || payload.date !== questionDate || payload.question.id !== question.id) {
+        throw new Error("Invalid saved guess");
+      }
+      dailyQuestion = payload;
+      const savedChoice = payload.answer.choice;
+      try { storage.setItem(QUESTION_ANSWER_KEY, JSON.stringify({ id: question.id, date: questionDate, choice: savedChoice })); } catch {}
+      if (!restoring) track("cricket_question_answered", {
+        question_id: question.id,
+        mode: "daily",
+        action: "choice",
+        choice: savedChoice,
+        correct: savedChoice === payload.question.correct,
+      });
+    } catch {
+      if (request === questionRequest) questionError = "Could not save your guess. Please try again.";
+    } finally {
+      if (request === questionRequest) {
+        questionSaving = false;
+        renderQuestion();
+        if (!restoring) questionContent.querySelector(dailyQuestion.answer ? ".feedback" : `[data-choice="${choice}"]`)?.focus({preventScroll: true});
+      }
+    }
   }
 
   function renderDebate() {
@@ -111,7 +161,7 @@ export function initRetention({root, participantId, track = () => {}}) {
       <div class="debate-grid">${d.choices.map((a, i) => `<article class="candidate ${selected === i ? "selected" : ""}">
         <div class="candidate-title"><span class="initial" aria-hidden="true">${esc(a.name.split(" ").slice(0,2).map(x => x[0]).join(""))}</span><div><h3>${esc(a.name)}</h3><p>${esc(a.country_role)}</p></div></div>
         <button data-vote="${i}" aria-pressed="${selected === i}" aria-label="${selected === i ? "Your pick: " : "Pick "}${esc(a.name)}" ${loading || !snapshot ? "disabled" : ""}>${selected === i ? "✓ Your pick" : hasVote ? "Change pick" : "Pick player"}</button>
-        ${hasVote ? `<div class="candidate-results"><div class="votestats"><span>Community picks</span><strong>${snapshot.percentages[i]}%</strong></div><div class="vote-bar" aria-hidden="true"><div style="width:${snapshot.percentages[i]}%"></div></div></div>` : ""}
+        ${hasVote ? `<div class="candidate-results"><div class="votestats"><span>Community picks</span><strong>${snapshot.percentages[i]}%</strong></div>${voteBar(snapshot.percentages[i])}</div>` : ""}
       </article>`).join("")}</div>
       <p role="status">${error ? esc(error) : loading ? (snapshot ? "Saving your pick…" : "Loading today’s debate…") : hasVote ? `${snapshot.total} community ${snapshot.total === 1 ? "vote" : "votes"} today` : "Choose a player to see today’s community votes."}</p>
       ${error ? '<button class="text-btn" id="debate-retry">Refresh debate</button>' : ""}`;
@@ -178,7 +228,7 @@ export function initRetention({root, participantId, track = () => {}}) {
   window.addEventListener("focus", () => {if (!rollover()) void loadDebate();});
   document.addEventListener("visibilitychange", () => {if (document.visibilityState === "visible") rollover();});
   window.addEventListener("storage", event => {
-    if (event.key === QUESTION_ANSWER_KEY || event.key === LEGACY_ARCHIVE_KEY) restoreAnswer();
+    if (!questionSaving && (event.key === QUESTION_ANSWER_KEY || event.key === LEGACY_ARCHIVE_KEY)) void loadQuestion();
   });
   setInterval(() => {if (document.visibilityState === "visible") rollover();}, 30000);
   if (typeof IntersectionObserver === "function") {

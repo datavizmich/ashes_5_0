@@ -418,6 +418,207 @@ h2 {
   margin-top: 1.15rem;
 }
 
+.match-worm {
+  --worm-home: #825300;
+  --worm-away: #275469;
+  color: var(--text);
+  min-width: 0;
+}
+
+body[data-competition="worldcup"] .match-worm {
+  --worm-home: #194c86;
+  --worm-away: #8a4a21;
+}
+
+.panel.live-worm {
+  width: min(100%, 53rem);
+  margin: 0 auto;
+  padding: clamp(0.75rem, 2vw, 1.4rem);
+}
+
+.worm-toolbar,
+.worm-controls,
+.worm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+
+.worm-toolbar {
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+}
+
+.worm-toolbar h2 {
+  font-family: "Oswald", "Inter", sans-serif;
+  font-size: clamp(1rem, 3vw, 1.55rem);
+  margin: 0;
+}
+
+.worm-button {
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  padding: 0.45rem 0.7rem;
+  font-size: 0.83rem;
+}
+
+.worm-scores {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.worm-score {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: clamp(0.4rem, 1.5vw, 0.65rem);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.65rem;
+  background: var(--surface-soft);
+}
+
+.worm-side-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: clamp(0.72rem, 2.7vw, 0.94rem);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.worm-key {
+  flex: 0 0 1rem;
+  border-top: 3px solid var(--worm-ink);
+}
+
+.worm-key.worm-side-1 {
+  border-top-style: dashed;
+}
+
+.worm-score strong {
+  color: var(--text);
+  font: 700 clamp(0.78rem, 3.3vw, 1.45rem) / 1.35 var(--score-font);
+}
+
+.worm-score [data-worm-overs],
+.worm-caption,
+.completed-worm figcaption {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.worm-score [data-worm-overs] {
+  font-variant-numeric: tabular-nums;
+}
+
+.worm-status {
+  display: grid;
+  align-items: center;
+  min-height: 2.4em;
+  margin: 0.35rem 0 0;
+  font-size: clamp(0.79rem, 2.8vw, 0.99rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.worm-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  color: var(--muted);
+}
+
+.live-worm .worm-chart {
+  max-width: 45rem;
+}
+
+.worm-chart text {
+  fill: currentColor;
+  font-size: 15px;
+}
+
+.worm-grid,
+.worm-break,
+.worm-target {
+  stroke: var(--border-strong);
+  vector-effect: non-scaling-stroke;
+}
+
+.worm-break,
+.worm-target {
+  stroke: var(--muted);
+  stroke-dasharray: 3 4;
+  opacity: 0.65;
+}
+
+.worm-target-text {
+  paint-order: stroke;
+  stroke: var(--panel-deep);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.worm-side-0 { --worm-ink: var(--worm-home); }
+.worm-side-1 { --worm-ink: var(--worm-away); }
+
+.worm-line {
+  fill: none;
+  stroke: var(--worm-ink);
+  stroke-width: 2.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.worm-line.worm-side-1 {
+  stroke-dasharray: 5 4;
+}
+
+.worm-wicket > :is(circle, path) {
+  fill: var(--panel-deep);
+  stroke: var(--worm-ink);
+  stroke-width: 1.35px;
+  vector-effect: non-scaling-stroke;
+}
+
+.worm-wicket-new > :is(circle, path) {
+  fill: var(--worm-ink);
+  stroke-width: 2px;
+}
+
+.worm-caption,
+.completed-worm figcaption {
+  margin: 0.3rem 0 0;
+}
+
+.completed-worm {
+  margin: 0.4rem 0;
+  padding: 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.65rem;
+  background: var(--surface-soft);
+}
+
+.completed-worm .worm-legend {
+  justify-content: center;
+  margin-bottom: 0.35rem;
+}
+
+.completed-worm .worm-button {
+  margin-top: 0.45rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-worm-replay] {
+    display: none;
+  }
+}
+
 .hero-primary-cta,
 .hero-secondary-cta {
   min-height: 56px;
@@ -889,74 +1090,14 @@ select {
   flex: 1.2 1 0;
 }
 
-.home-controls .feature-action {
-  min-width: 0;
-  justify-content: center;
-}
-
 .feature-action {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.8rem;
-  padding-right: 4.85rem;
   background: linear-gradient(180deg, rgba(255, 249, 231, 0.98), rgba(244, 232, 196, 0.96));
   border-color: rgba(212, 175, 55, 0.4);
-  overflow: visible;
 }
 
 .feature-action:hover,
 .feature-action:focus-visible {
   border-color: rgba(212, 175, 55, 0.72);
-}
-
-.feature-action-label {
-  display: inline-block;
-  text-align: center;
-}
-
-.feature-badge {
-  position: absolute;
-  top: -0.6rem;
-  right: 0.95rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 3.2rem;
-  padding: 0.34rem 0.6rem;
-  border-radius: 0.7rem;
-  background: #1f1f1f;
-  color: #f7e4a4;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  line-height: 1;
-  text-transform: uppercase;
-  border: 1px solid rgba(247, 228, 164, 0.26);
-  box-shadow:
-    0 10px 18px rgba(0, 0, 0, 0.16),
-    inset 0 0 0 1px rgba(247, 228, 164, 0.08);
-  pointer-events: none;
-}
-
-.feature-badge-inline {
-  position: static;
-  top: auto;
-  right: auto;
-  min-width: auto;
-  margin-left: 0.55rem;
-  padding: 0.28rem 0.52rem;
-  vertical-align: middle;
-  box-shadow:
-    0 8px 14px rgba(0, 0, 0, 0.14),
-    inset 0 0 0 1px rgba(247, 228, 164, 0.08);
-}
-
-.feature-action-badge-only {
-  position: relative;
-  overflow: visible;
-  padding-right: 4.85rem;
 }
 
 body[data-competition="worldcup"] [data-home-challenge] {
@@ -1218,10 +1359,18 @@ button:disabled {
   border-color: rgba(245, 240, 230, 0.18);
 }
 
-.site-nav-link[aria-current="page"] {
+.site-nav-link[aria-current="page"],
+.site-nav-link[aria-current="location"] {
   background: rgba(245, 240, 230, 0.16);
   border-color: rgba(212, 175, 55, 0.28);
   color: var(--off-white);
+}
+
+.leaderboard-competitions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 1rem;
 }
 
 .roster-grid {
@@ -2293,30 +2442,6 @@ button.achievement-badge:focus-visible {
     min-height: 0;
   }
 
-  .feature-action {
-    justify-content: center;
-    padding-right: 1.2rem;
-    padding-top: 1.2rem;
-  }
-
-  .feature-action-badge-only {
-    padding-right: 1.2rem;
-    padding-top: 1.2rem;
-  }
-
-  .feature-badge {
-    top: -0.55rem;
-    right: 0.75rem;
-    min-width: 2.9rem;
-    padding: 0.28rem 0.52rem;
-  }
-
-  .feature-badge-inline {
-    min-width: auto;
-    right: auto;
-    top: auto;
-  }
-
   .match-row {
     grid-template-columns: 1fr;
     justify-items: start;
@@ -2390,18 +2515,6 @@ button.achievement-badge:focus-visible {
 
   .feature-action {
     min-height: 68px;
-  }
-
-  .feature-badge {
-    right: 0.6rem;
-    min-width: 2.65rem;
-    font-size: 0.64rem;
-    letter-spacing: 0.12em;
-  }
-
-  .feature-badge-inline {
-    min-width: auto;
-    right: auto;
   }
 
   .match-card,

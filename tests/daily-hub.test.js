@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DAILY_GAMES, dailyCardState, renderDailyCards } from "../site/shared/homepage.js";
 import { fetchDailySummary } from "../site/ui/daily-hub.js";
-import { formatDailyShare } from "../site/shared/daily-share.js";
+import { buildDailyShareRecap, formatDailyShare } from "../site/shared/daily-share.js";
 
 const [ashes, worldcup] = DAILY_GAMES;
 test("both formats are navigable before any status request completes", () => {
@@ -43,9 +43,9 @@ test("malformed API success is rejected, not shown as ready/completed", async ()
   await assert.rejects(fetchDailySummary(ashes, "", async () => ({ok: true, json: async () => ({ok: true})})));
 });
 test("daily shares identify competition, date and practice without player spoilers", () => {
-  const text = formatDailyShare({competition: "worldcup", date: "2026-10-02", outcome: "Won by 5 wickets", url: "https://ashes-5-0.co.uk/world-cup/daily", practice: true});
-  assert.match(text, /World Cup Daily/);
-  assert.match(text, /2026-10-02 · Practice/);
+  const text = formatDailyShare(buildDailyShareRecap({competition: "worldcup", date: "2026-10-02", outcome: "Won by 5 wickets", url: "https://ashes-5-0.co.uk/world-cup/daily", practice: true}));
+  assert.match(text, /World Cup: Won by 5 wickets/);
+  assert.match(text, /Daily practice · 2026-10-02/);
   assert.match(text, /Won by 5 wickets/);
   assert.match(text, /world-cup\/daily/);
 });

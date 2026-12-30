@@ -23,7 +23,7 @@ export function readQuestionAnswer(storage, id, date) {
     const answer = current?.id === id && current.date === date
       ? current
       : JSON.parse(storage.getItem(LEGACY_ARCHIVE_KEY))?.[id];
-    if (answer?.date === date && [null, 0, 1, 2].includes(answer.choice)) return answer;
+    if (answer?.date === date && [0, 1, 2].includes(answer.choice)) return answer;
   } catch {}
   return null;
 }

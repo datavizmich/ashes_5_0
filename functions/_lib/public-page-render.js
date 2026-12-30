@@ -126,6 +126,9 @@ function applyBaseView(html, { activeView = "home", activeTitleAttr = "data-home
   let nextHtml = setBodyAttribute(html, "data-competition", competition);
   nextHtml = setElementAttribute(nextHtml, "data-home-view", "data-daily-hub", "false");
   nextHtml = setElementHidden(nextHtml, "data-site-nav", false);
+  if (competition === "worldcup") {
+    nextHtml = setElementAttribute(nextHtml, "data-nav-leaderboard", "href", PUBLIC_PAGE_DEFS.worldCupLeaderboard.path);
+  }
 
   for (const titleAttr of TITLE_ATTRS) {
     nextHtml = retagElement(nextHtml, titleAttr, "h2");
@@ -244,11 +247,7 @@ function applyDailyLanding(html) {
   nextHtml = replaceElementText(nextHtml, "data-roll-squad", "Load today\'s challenge");
   nextHtml = setElementHidden(nextHtml, "data-daily-route-switch", false);
   nextHtml = setElementAttribute(nextHtml, "data-daily-route-switch", "href", "/world-cup/daily");
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-daily-route-switch",
-    'Try the World Cup daily <span class="feature-badge feature-badge-inline" aria-hidden="true">NEW</span>',
-  );
+  nextHtml = replaceElementText(nextHtml, "data-daily-route-switch", "Try the World Cup daily");
   nextHtml = setElementHidden(nextHtml, "data-start-series", true);
   nextHtml = setElementHidden(nextHtml, "data-draft-meter", true);
 
@@ -313,11 +312,7 @@ function applyWorldCupDailyLanding(html) {
   nextHtml = replaceElementText(nextHtml, "data-roll-squad", "Load today\'s challenge");
   nextHtml = setElementHidden(nextHtml, "data-daily-route-switch", false);
   nextHtml = setElementAttribute(nextHtml, "data-daily-route-switch", "href", "/daily");
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-daily-route-switch",
-    "Try the Ashes daily",
-  );
+  nextHtml = replaceElementText(nextHtml, "data-daily-route-switch", "Try the Ashes daily");
   nextHtml = setElementHidden(nextHtml, "data-start-series", true);
   nextHtml = setElementHidden(nextHtml, "data-draft-meter", true);
 
@@ -331,11 +326,12 @@ function applyLeaderboardLanding(html) {
     competition: "ashes",
   });
 
+  nextHtml = setElementAttribute(nextHtml, "data-leaderboard-ashes", "aria-current", "page");
   nextHtml = replaceElementText(nextHtml, "data-leaderboard-title", "Most-picked Ashes players");
   nextHtml = replaceElementText(
     nextHtml,
     "data-leaderboard-lede",
-    "See which Ashes players are selected most often in completed teams, Daily Challenges, and community drafts.",
+    "See which Ashes players are selected most often in full Ashes drafts and friend challenges.",
   );
   nextHtml = replaceElementText(
     nextHtml,
@@ -353,6 +349,7 @@ function applyWorldCupLeaderboardLanding(html) {
     competition: "worldcup",
   });
 
+  nextHtml = setElementAttribute(nextHtml, "data-leaderboard-worldcup", "aria-current", "page");
   nextHtml = replaceElementText(nextHtml, "data-leaderboard-title", "Most-picked World Cup players");
   nextHtml = replaceElementText(
     nextHtml,
@@ -416,7 +413,7 @@ function applyHowToPlayLanding(html) {
 }
 
 function applyAboutLanding(html) {
-  return applyHomeLanding(html, {
+  const nextHtml = applyHomeLanding(html, {
     eyebrow: "About Ashes 5-0",
     title: "The historic cricket XI game",
     tagline: "Build a side from real squads and see how it performs.",
@@ -456,6 +453,13 @@ function applyAboutLanding(html) {
       },
     ]),
   });
+
+  return insertBefore(nextHtml, '<ul class="hero-trust" data-home-trust>', `
+    <div class="hero-actions" data-about-actions>
+      <a class="primary button-link" href="${PUBLIC_PAGE_DEFS.ashes.path}">Play the Ashes draft</a>
+      <a class="secondary button-link" href="${PUBLIC_PAGE_DEFS.daily.path}">Play today’s challenge</a>
+    </div>
+  `);
 }
 
 function applyFeedbackLanding(html) {
@@ -543,12 +547,8 @@ function applyWorldCupLanding(html) {
   nextHtml = replaceElementText(nextHtml, "data-home-squads-label", "World Cup squads");
   nextHtml = replaceElementText(nextHtml, "data-home-rule-one", "Roll a historic World Cup squad.");
   nextHtml = replaceElementText(nextHtml, "data-home-rule-three", "Repeat until your XI is full, then simulate the tournament.");
-  nextHtml = replaceElementInnerHtml(nextHtml, "data-home-competition", "Ashes mode");
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-home-daily",
-    '<span class="feature-action-label">World Cup daily</span><span class="feature-badge" aria-hidden="true">NEW</span>',
-  );
+  nextHtml = replaceElementText(nextHtml, "data-home-competition", "Ashes mode");
+  nextHtml = replaceElementText(nextHtml, "data-home-daily", "World Cup daily");
   nextHtml = replaceElementText(nextHtml, "data-home-leaderboard", "World Cup community picks");
   return nextHtml;
 }

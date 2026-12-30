@@ -6,6 +6,9 @@ import {
   normalizeCompetition,
   normalizePlayableMode,
   sanitizePlainText,
+  slotAcceptsPlayer,
+  squadByIdForCompetition,
+  stablePlayerIdFromName,
   validateLineupPlayerIdsForCompetition,
 } from "../../site/shared/ashes-core.js";
 import { validatePublicDisplayName } from "./display-name-moderation.js";
@@ -147,9 +150,43 @@ export function validateChallengeCreationPayload(payload) {
 
 export function validateSoloTeamPayload(payload) {
   const body = ensurePlainObject(payload, "Solo team payload");
-  return {
-    team: validateTeamPayload(body.team),
-  };
+  const team = validateTeamPayload(body.team);
+  if (body.pickOrder !== undefined) {
+    team.draftPickOpportunities = draftPickOpportunities(team, body.pickOrder);
+  }
+  return { team };
+}
+
+function draftPickOpportunities(team, pickOrder) {
+  if (!Array.isArray(pickOrder) || pickOrder.length !== XI_SLOTS.length) {
+    throw new Error("Draft pick order must include every XI position.");
+  }
+
+  const openSlots = new Set(XI_SLOTS.keys());
+  const draftedNames = new Set();
+  const squads = squadByIdForCompetition(team.competition);
+  const nameKey = player => player.name.trim().toLowerCase();
+
+  return pickOrder.map(slotIndex => {
+    if (!openSlots.has(slotIndex)) {
+      throw new Error("Draft pick order contains an invalid or repeated position.");
+    }
+    const picked = team.lineup[slotIndex];
+    // Each locked player's catalog entry identifies the squad they were picked from.
+    const squad = squads.get(picked.squadId);
+    const availableSlots = Array.from(openSlots, index => XI_SLOTS[index]);
+    const eligiblePlayerIds = new Set(squad.players
+      .filter(player => !draftedNames.has(nameKey(player)) && availableSlots.some(slot => slotAcceptsPlayer(slot, player)))
+      .map(player => stablePlayerIdFromName(player.name)));
+
+    if (!eligiblePlayerIds.has(picked.stableId)) {
+      throw new Error("Draft pick order contains an ineligible player.");
+    }
+    openSlots.delete(slotIndex);
+    draftedNames.add(nameKey(picked));
+
+    return { slotIndex, eligiblePlayerIds: [...eligiblePlayerIds] };
+  });
 }
 
 export function validateResultCreationPayload(payload, challengeTeam) {
