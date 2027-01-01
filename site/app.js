@@ -1,3 +1,4 @@
+import { loadOrCreateDailyParticipantId } from "./shared/participant.js";
 import { initRetention } from "./ui/retention.js?v=question-results";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
 import { WORLD_CUP_SQUADS } from "./data/wc-squads.js";
@@ -45,9 +46,9 @@ const LEGACY_CHALLENGE_CREATOR_QUERY_KEY = "challenger";
 const LEGACY_CHALLENGE_MODE_QUERY_KEY = "challengeMode";
 const CHALLENGE_RESULT_VERSION = "challenge-result-v1";
 const RESULT_SIMULATION_VERSION = "ashes-5-0-sim-v1";
+const UK_DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const TEAM_DATA_VERSION = "ashes-5-0-data-v1";
 const BOOTSTRAP = window.__ASHES_BOOTSTRAP__ ?? null;
-const DAILY_PARTICIPANT_STORAGE_KEY = "ashes-daily-participant-id";
 const DAILY_ATTEMPT_STORAGE_KEY_PREFIX = "ashes-daily-attempt";
 const DAILY_DISPLAY_NAME_STORAGE_KEY_PREFIX = "ashes-daily-display-name";
 
@@ -95,6 +96,7 @@ const STATE = {
   lineup: new Map(),
   currentSquad: null,
   selectedPlayerId: null,
+  pendingSlotIndex: null,
   mode: "classic",
   series: null,
   teamSubmissionKey: "",
@@ -195,12 +197,17 @@ function bindElements() {
     leaderboardStatus: "[data-leaderboard-status]",
     leaderboardTable: "[data-leaderboard-table]",
     gameSquadCount: "[data-game-squad-count]",
-    gamePlayerCount: "[data-game-player-count]",
-    gameMode: "[data-game-mode]",
     gameEyebrow: "[data-game-eyebrow]",
     gameTitle: "[data-game-title]",
-    currentSquad: "[data-current-squad]",
     lineupStatus: "[data-lineup-status]",
+    draftProgress: "[data-draft-progress]",
+    draftSteps: "[data-draft-steps]",
+    draftLoading: "[data-draft-loading]",
+    draftContent: "[data-draft-content]",
+    draftNeeded: "[data-draft-needed]",
+    draftConfirm: "[data-draft-confirm]",
+    boardPanel: "[data-board-panel]",
+    xiSummary: "[data-xi-summary]",
     rosterTitle: "[data-roster-title]",
     rosterSummary: "[data-roster-summary]",
     rosterKicker: "[data-roster-kicker]",
@@ -210,7 +217,6 @@ function bindElements() {
     board: "[data-board]",
     rollSquad: "[data-roll-squad]",
     dailyNameInline: "[data-daily-name-inline]",
-    dailyRouteSwitch: "[data-daily-route-switch]",
     startSeries: "[data-start-series]",
     challengePanel: "[data-challenge-panel]",
     challengeTitle: "[data-challenge-title]",
@@ -398,15 +404,18 @@ function clearStoredDailyAttemptId(challengeId, attemptMode = "ranked") {
 }
 
 function loadStoredDailyDisplayName(challengeId, attemptMode = "ranked") {
-  if (!challengeId) return "";
+  if (!challengeId) return null;
   try {
-    return normalizeChallengeCreatorName(
-      window.localStorage.getItem(dailyDisplayNameStorageKey(challengeId, attemptMode))
-        ?? window.localStorage.getItem("ashes-preferred-display-name") ?? "",
-    );
+    const value = window.localStorage.getItem(dailyDisplayNameStorageKey(challengeId, attemptMode));
+    return value === null ? null : normalizeChallengeCreatorName(value);
   } catch {
-    return "";
+    return null;
   }
+}
+
+function preferredDailyDisplayName() {
+  try { return normalizeChallengeCreatorName(window.localStorage.getItem("ashes-preferred-display-name")); }
+  catch { return ""; }
 }
 
 function persistStoredDailyDisplayName(challengeId, attemptMode = "ranked", displayName = "") {
@@ -414,11 +423,7 @@ function persistStoredDailyDisplayName(challengeId, attemptMode = "ranked", disp
 
   const normalized = normalizeChallengeCreatorName(displayName);
   try {
-    if (normalized) {
-      window.localStorage.setItem(dailyDisplayNameStorageKey(challengeId, attemptMode), normalized);
-    } else {
-      window.localStorage.removeItem(dailyDisplayNameStorageKey(challengeId, attemptMode));
-    }
+    window.localStorage.setItem(dailyDisplayNameStorageKey(challengeId, attemptMode), normalized);
   } catch {}
 }
 
@@ -511,12 +516,9 @@ function currentDailyAttemptMode() {
 }
 
 function currentDailyDisplayName() {
-  return resolveDailyDisplayName(
-    STATE.daily.attempt?.displayName,
-    STATE.daily.displayName,
-    STATE.daily.summary?.rankedAttempt?.displayName,
-    loadStoredDailyDisplayName(currentDailyChallengeId(), currentDailyAttemptMode()),
-  );
+  return STATE.daily.attempt?.displayName
+    ?? loadStoredDailyDisplayName(currentDailyChallengeId(), currentDailyAttemptMode())
+    ?? resolveDailyDisplayName(STATE.daily.displayName, preferredDailyDisplayName());
 }
 
 function currentDailyPlayerPool() {
@@ -852,31 +854,6 @@ function toggleSiteNav(forceOpen) {
   els.navToggle.setAttribute("aria-expanded", nextOpen ? "true" : "false");
 }
 
-function blurActiveBuilderControl() {
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && active !== document.body) {
-    active.blur();
-  }
-}
-
-function scrollBuilderTargetIntoView(target, offset = 14) {
-  if (!target || !mobileBuilderViewport()) return;
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const runScroll = () => {
-    const targetTop = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
-    window.scrollTo({
-      top: targetTop,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
-  };
-
-  blurActiveBuilderControl();
-  window.requestAnimationFrame(() => {
-    runScroll();
-    window.setTimeout(runScroll, reduceMotion ? 0 : 120);
-  });
-}
-
 function currentSiteOrigin() {
   if (window.location.origin?.startsWith("http")) {
     return window.location.origin;
@@ -1139,21 +1116,6 @@ function createSubmissionKey() {
 
 function currentDailyReferenceDateText() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function loadOrCreateDailyParticipantId() {
-  try {
-    const existing = window.localStorage.getItem(DAILY_PARTICIPANT_STORAGE_KEY);
-    if (existing && /^[A-Za-z0-9_-]{12,80}$/u.test(existing)) {
-      return existing;
-    }
-  } catch {}
-
-  const participantId = createRandomId(12);
-  try {
-    window.localStorage.setItem(DAILY_PARTICIPANT_STORAGE_KEY, participantId);
-  } catch {}
-  return participantId;
 }
 
 function resetSubmissionState() {
@@ -1814,10 +1776,8 @@ async function getJsonRequest(url) {
 function applyDailySummaryPayload(challengeSummary) {
   if (!challengeSummary) return null;
   const storedDisplayName = loadStoredDailyDisplayName(challengeSummary.id, "ranked");
-  const resolvedDisplayName = resolveDailyDisplayName(
-    challengeSummary.rankedAttempt?.displayName,
-    STATE.daily.displayName,
-    storedDisplayName,
+  const resolvedDisplayName = storedDisplayName ?? resolveDailyDisplayName(
+    challengeSummary.rankedAttempt?.displayName, STATE.daily.displayName, preferredDailyDisplayName(),
   );
 
   STATE.daily.competition = currentDailyCompetition();
@@ -1860,11 +1820,9 @@ function applyDailyAttemptPayload(payload) {
   const storedDisplayName = payload.attempt.attemptMode === "ranked"
     ? loadStoredDailyDisplayName(payload.challenge.id, payload.attempt.attemptMode)
     : "";
-  const resolvedDisplayName = resolveDailyDisplayName(
-    payload.attempt.displayName,
-    STATE.daily.displayName,
-    storedDisplayName,
-  );
+  const resolvedDisplayName = payload.attempt.simulationComplete
+    ? normalizeChallengeCreatorName(payload.attempt.displayName)
+    : storedDisplayName ?? resolveDailyDisplayName(payload.attempt.displayName, STATE.daily.displayName);
   const nextAttempt = {
     ...payload.attempt,
     displayName: resolvedDisplayName,
@@ -2025,8 +1983,6 @@ async function startDailyAttempt(attemptMode = "ranked") {
       trackDailyEvent("daily_roll_revealed", { roll_number: payload.currentRoll.rollNumber, source: "start" });
     }
     announce("Daily challenge started. First squad ready.");
-    renderAll();
-    scrollViewportTop();
     return payload;
   } catch (error) {
     console.error("Daily attempt start failed:", error);
@@ -2034,11 +1990,16 @@ async function startDailyAttempt(attemptMode = "ranked") {
   } finally {
     STATE.daily.loadingAction = false;
     renderAll();
+    if (STATE.view === "game") {
+      focusDraftControl(els.rosterGrid.querySelector("[data-daily-player-id]:enabled") ?? (lineupComplete() ? els.startSeries : els.rollSquad));
+    }
   }
 }
 
 async function openDailyChallenge(targetCompetition = currentDailyCompetition(), { autoStart = false } = {}) {
   prepareDailyView(targetCompetition);
+  STATE.view = "game";
+  renderAll();
   const comparisonId = new URLSearchParams(window.location.search).get("compare");
   if (comparisonId) {
     try {
@@ -2129,12 +2090,11 @@ async function lockDailySelection(slotIndex) {
     STATE.daily.loadingAction = false;
     renderAll();
     const nextControl = STATE.daily.pendingPlayerId
-      ? els.rosterGrid.querySelector("[data-daily-lock]")
+      ? els.draftConfirm.querySelector("[data-daily-lock]")
       : STATE.daily.attempt?.draftComplete
         ? els.startSeries
         : els.rosterGrid.querySelector("[data-daily-player-id]:not(:disabled)");
-    scrollBuilderTargetIntoView(nextControl);
-    nextControl?.focus({preventScroll: true});
+    focusDraftControl(nextControl);
   }
 }
 
@@ -2317,8 +2277,6 @@ function competitionConfig() {
     const dailyCompetition = currentDailyCompetition();
     const challengeDate = STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText();
     const oppositionLabel = STATE.daily.challenge?.opposition?.label ?? "Today's opposition";
-    const rollNumber = STATE.daily.currentRoll?.rollNumber ?? STATE.daily.attempt?.currentRollNumber ?? 1;
-    const totalRolls = STATE.daily.challenge?.totalRolls ?? 4;
     const worldCupDaily = dailyCompetition === "worldcup";
 
     return {
@@ -2336,12 +2294,6 @@ function competitionConfig() {
           ? "Same four hidden rolls for everyone. Start with 7 locked players and play one ODI."
           : "Same four hidden rolls for everyone. Start with 7 locked players and play one Test.",
       squadsLabel: "Daily rolls",
-      gameEyebrow: worldCupDaily ? "World Cup daily" : "Daily challenge",
-      gameTitle: stage === "intro"
-        ? "Reveal the first squad"
-        : stage === "recap"
-          ? "Your four selections"
-          : `Squad ${rollNumber} of ${totalRolls}`,
       rosterKicker: stage === "recap" ? "Draft recap" : "Current squad",
       boardTitle: stage === "recap" ? "Completed XI" : worldCupDaily ? "Your daily World Cup XI" : "Your daily XI",
       seriesEyebrow: worldCupDaily ? "Daily ODI" : "Daily Test",
@@ -2377,8 +2329,6 @@ function competitionConfig() {
       homeLede:
         "Each roll produces a historic World Cup squad. Pick one player from the squad to lock into your XI, then play through the group stage and knockout rounds.",
       squadsLabel: "World Cup squads",
-      gameEyebrow: "World Cup builder",
-      gameTitle: "Roll a squad. Choose one player. Place them in the XI.",
       rosterKicker: "World Cup pool",
       boardTitle: "Your World Cup side",
       seriesEyebrow: "World Cup tournament",
@@ -2421,12 +2371,6 @@ function competitionConfig() {
         ? "Complete a historic Ashes XI, share a private challenge link, and see whether someone else can draft a side strong enough to beat it."
         : "Roll historic England and Australia squads, lock one player at a time, and build an all-time Ashes XI for a five-Test series.",
     squadsLabel: "Ashes squads",
-    gameEyebrow: "XI builder",
-    gameTitle: loadedChallenge
-      ? "Roll a squad. Choose one player. Build an XI to face the Challenge XI."
-      : isChallengeMode()
-        ? "Roll a squad. Choose one player. Build the side you want to challenge others with."
-        : "Roll a squad. Choose one player. Place them in the XI.",
     rosterKicker: "Squad pool",
     boardTitle: "Your Test side",
     seriesEyebrow: resultLoaded ? "Challenge result" : loadedChallenge ? "Challenge series" : "Test series",
@@ -2554,7 +2498,7 @@ function buildPlayerCardHtml(player, {
 } = {}) {
   const showRatings = showPlayerRatingsInDraft();
   const eligibleLabels = slotLabelsFromIndexes(slotIndexes);
-  const eligibleText = eligibleLabels.length ? eligibleLabels.join(", ") : "No open slot";
+  const eligibleText = eligibleLabels.join(" · ");
   const noteText = playerCardNoteText(note);
   const ratingHtml = showRatings
     ? `<span class="player-rating" aria-label="${escapeHtml(playerRatingText(player))}">${escapeHtml(playerRatingText(player))}</span>`
@@ -2567,6 +2511,7 @@ function buildPlayerCardHtml(player, {
       type="button"
       ${buttonDataAttr}
       ${unavailable ? "disabled" : ""}
+      aria-pressed="${selected}"
       aria-disabled="${unavailable ? "true" : "false"}"
     >
       <span class="player-card-topline">
@@ -2574,16 +2519,10 @@ function buildPlayerCardHtml(player, {
         ${ratingHtml}
       </span>
       <span class="player-role">${escapeHtml(playerRoleText(player))}</span>
-      <span class="player-meta">Eligible: ${escapeHtml(eligibleText)}</span>
+      <span class="player-meta">${eligibleLabels.length ? escapeHtml(eligibleText) : "No open position"}</span>
       ${noteHtml}
     </button>
   `;
-}
-
-function dailyChoiceProgressText() {
-  const totalRolls = STATE.daily.challenge?.totalRolls ?? 4;
-  const madeChoices = STATE.daily.lockedSelections.length;
-  return `${madeChoices} of ${totalRolls} choices made`;
 }
 
 function seriesComplete() {
@@ -2709,17 +2648,6 @@ function buildAllStarXI(excludedNames = new Set()) {
 
 function teamLabelFromSquad(squad) {
   return `${squad.team} ${squad.year}`;
-}
-
-function currentSquadLabel() {
-  if (dailyChallengeActive()) {
-    if (STATE.daily.currentRoll?.squadTeam && STATE.daily.currentRoll?.squadYear) {
-      return `${STATE.daily.currentRoll.squadTeam} ${STATE.daily.currentRoll.squadYear}`;
-    }
-    return currentDailyStage() === "recap" ? "Draft complete" : "Daily challenge";
-  }
-  if (STATE.rollAnimation?.active) return STATE.rollAnimation.label;
-  return STATE.currentSquad ? STATE.currentSquad.label : "Roll a squad";
 }
 
 function lineupComplete() {
@@ -3781,30 +3709,8 @@ function renderDraftMeter() {
     return;
   }
 
-  if (dailyChallengeActive() || !showPlayerRatingsInDraft()) {
-    const dailyLineupCount = STATE.daily.fixedPlayers.length + STATE.daily.lockedSelections.length;
-    const selectionsValue = dailyChallengeActive()
-      ? dailyChoiceProgressText()
-      : `${lineup.length} / ${XI_SLOTS.length}`;
-    const openSlotsValue = dailyChallengeActive()
-      ? String(Math.max(0, XI_SLOTS.length - dailyLineupCount))
-      : String(Math.max(0, XI_SLOTS.length - lineup.length));
-    const activeChoices = dailyChallengeActive()
-      ? String(STATE.daily.currentRoll?.players?.filter((player) => player.selectable).length ?? 0)
-      : String(STATE.currentSquad?.players?.filter((player) => playerCanPlay(player)).length ?? 0);
-
-    els.draftMeter.hidden = false;
-    els.draftMeterTitle.textContent = "Draft progress";
-    els.draftMeterCopy.textContent = currentModeDraftNote();
-    progressLabels[0].textContent = dailyChallengeActive() ? "Choices" : "Selections";
-    progressLabels[1].textContent = "Open slots";
-    progressLabels[2].textContent = "Live options";
-    progressLabels[3].textContent = "Mode";
-    els.draftBatting.textContent = selectionsValue;
-    els.draftBowling.textContent = openSlotsValue;
-    els.draftFielding.textContent = activeChoices;
-    els.draftOverall.textContent = dailyChallengeActive() ? "Hidden ratings" : currentModeDef().shortLabel;
-    els.draftMeter.dataset.grade = "hidden";
+  if (!showPlayerRatingsInDraft()) {
+    els.draftMeter.hidden = true;
     return;
   }
 
@@ -4067,12 +3973,6 @@ function renderStats() {
     els.homeFormatLabel.textContent = competition.format === "limited-overs" ? "Match format" : "Series format";
     els.homeFormatValue.textContent = competition.format === "limited-overs" ? "ODI" : "5 Tests";
   }
-  els.gameSquadCount.textContent = dailyChallengeActive()
-    ? (STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText())
-    : `${STATE.squads.length} squads`;
-  els.gamePlayerCount.textContent = dailyChallengeActive()
-    ? `${STATE.daily.challenge?.totalRolls ?? 4} hidden rolls`
-    : `${STATE.catalog.length} players`;
   els.homeMode.value = dailyChallengeActive()
     ? STATE.mode
     : isMemoryMode()
@@ -4082,8 +3982,6 @@ function renderStats() {
   document.title = pageTitleForCompetition(competition);
 
   if (staticHomePageActive()) {
-    els.gameSquadCount.textContent = `${STATE.squads.length} squads`;
-    els.gamePlayerCount.textContent = `${STATE.catalog.length} players`;
     els.leaderboardTotal.textContent = STATE.leaderboard.totalTeams === null ? "Loading" : String(STATE.leaderboard.totalTeams);
     document.body.dataset.competition = competition.theme;
     if (heroActions) heroActions.hidden = true;
@@ -4199,15 +4097,21 @@ function renderStats() {
   els.leaderboardTotal.textContent = STATE.leaderboard.totalTeams === null ? "Loading" : String(STATE.leaderboard.totalTeams);
   els.leaderboardMetricLabel.textContent = leaderboardMetricLabel(STATE.leaderboard.metric);
   els.leaderboardPeriodLabel.textContent = leaderboardPeriodLabel(STATE.leaderboard.period);
-  els.gameEyebrow.textContent = competition.gameEyebrow;
-  els.gameTitle.textContent = competition.gameTitle;
+  els.gameEyebrow.textContent = dailyChallengeActive()
+    ? `${competition.matchLabel} · ${currentDailyAttemptMode() === "practice" ? "Practice" : "Daily challenge"}`
+    : isChallengeMode() ? "Five-Test series" : competition.simulationLabel;
+  els.gameTitle.textContent = dailyChallengeActive()
+    ? currentDailyCompetition() === "worldcup" ? "World Cup Daily" : "Ashes Daily"
+    : isChallengeMode() ? "Challenge a Friend"
+    : STATE.competition === "worldcup" ? "Build Your World Cup XI"
+    : isMemoryMode() ? "Ashes Memory Draft" : "Build Your Ashes XI";
   els.rosterKicker.textContent = competition.rosterKicker;
   els.boardTitle.textContent = competition.boardTitle;
   if (els.boardCopy) {
     if (dailyChallengeActive()) {
       els.boardCopy.innerHTML = dailyBoardCopyHtml();
     } else {
-      els.boardCopy.innerHTML = `${escapeHtml(currentModeDraftNote())} <span>Select a player, then choose a highlighted slot.</span>`;
+      els.boardCopy.textContent = currentModeDraftNote();
     }
   }
   els.seriesEyebrow.textContent = competition.seriesEyebrow;
@@ -4270,26 +4174,9 @@ function dailySlotLabel(index) {
   return index < 2 ? `Opener ${index + 1}` : index === 5 ? "Wicketkeeper" : index === 6 ? "All-rounder" : index === 7 ? "Spinner" : index >= 8 ? `Pace ${index - 7}` : `Batter #${index + 1}`;
 }
 
-function dailyRemainingSlotsHtml() {
-  const occupied = new Set([
-    ...STATE.daily.fixedPlayers.map(player => player.slotIndex),
-    ...STATE.daily.lockedSelections.map(selection => selection.slotIndex),
-  ]);
-  const remaining = XI_SLOTS.map((_, index) => index).filter(index => !occupied.has(index));
-  return `<p class="daily-needed"><strong>${STATE.daily.lockedSelections.length ? "Still to pick" : "Today you need"}:</strong> ${remaining.map(dailySlotLabel).join(" · ")}</p>`;
-}
-
 function dailyBoardCopyHtml() {
-  const stage = currentDailyStage();
-  const worldCupDaily = currentDailyCompetition() === "worldcup";
-  if (stage === "recap") {
-    return `Draft complete. Your XI is ready for the ${worldCupDaily ? "ODI" : "Test"}.`;
-  }
-
-  const label = stage === "draft"
-    ? "Ratings hidden. Next squad revealed after your pick."
-    : "Seven picked. Four to go. Ratings hidden.";
-  return `<span>${escapeHtml(label)}</span>${dailyDraftHelpHtml()}`;
+  if (currentDailyStage() === "recap") return "All 11 players locked.";
+  return `<span>Seven preselected · Four picks</span>${dailyDraftHelpHtml()}`;
 }
 
 function dailyDisplayNameFieldHtml(label = "Your name (optional)") {
@@ -4341,32 +4228,24 @@ function bindDailyDisplayNameInput(root = document) {
 function renderDailyNameInline() {
   if (!els.dailyNameInline) return;
 
-  const showInline = STATE.view === "game"
-    && dailyChallengeActive()
-    && currentDailyAttemptMode() === "ranked";
+  const showInline = STATE.view === "game" && dailyChallengeActive()
+    && currentDailyAttemptMode() === "ranked" && Boolean(currentDailyChallengeId());
   els.dailyNameInline.hidden = !showInline;
-
-  if (!showInline) {
-    els.dailyNameInline.innerHTML = "";
-    return;
-  }
-
-  const stage = currentDailyStage();
-  const label = stage === "recap"
-    ? "Your name (optional)"
-    : "Your name (optional)";
-  const note = stage === "recap"
-    ? "Shown on daily results and streak rankings."
-    : "Saved for next time. Change it here.";
+  if (!showInline) return;
+  if (els.dailyNameInline.querySelector("[data-daily-display-name]")?.value === currentDailyDisplayName()) return;
 
   els.dailyNameInline.innerHTML = `
-    <div class="daily-name-inline-card">
-      ${dailyDisplayNameFieldHtml(label)}
-      <p class="daily-name-inline-note">${escapeHtml(note)}</p>
-    </div>
+    <details class="draft-name">
+      <summary>${currentDailyDisplayName() ? "Edit display name" : "Add display name"}</summary>
+      <div class="draft-name-card">
+        ${dailyDisplayNameFieldHtml()}
+        <p>Saved for next time. Your name appears on community leaderboards when you play a ranked match.</p>
+      </div>
+    </details>
   `;
   bindDailyDisplayNameInput(els.dailyNameInline);
 }
+
 
 function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
   const targetSet = new Set(targetSlotIndexes);
@@ -4377,7 +4256,7 @@ function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
       ${XI_SLOTS.map((slot, index) => {
         const player = lineupMap.get(index) ?? null;
         const validTarget = targetSet.has(index) && !player;
-        const canClick = !player && !STATE.daily.loadingAction && Boolean(STATE.daily.pendingPlayerId);
+        const canClick = validTarget && !STATE.daily.loadingAction;
         const slotState = player
           ? fixedSlotSet.has(index)
             ? "Preselected"
@@ -4387,8 +4266,8 @@ function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
           : validTarget
             ? "Choose position"
             : STATE.daily.pendingPlayerId
-              ? "Not available for this player"
-              : "Waiting for a player";
+              ? "Unavailable"
+              : "Open";
         return `
           <button
             class="slot ${player ? "filled" : "empty"} ${validTarget ? "target" : ""} ${canClick && !validTarget ? "ineligible" : ""}"
@@ -4483,67 +4362,90 @@ function renderDailyCommunityPanel() {
 
 function renderGameMeta() {
   const competition = competitionConfig();
+  const daily = dailyChallengeActive();
+  const complete = lineupComplete();
+  const stage = currentDailyStage();
+  const loading = daily && !STATE.daily.loadError && (!STATE.daily.challenge?.id || STATE.daily.loadingSummary || (STATE.daily.summary?.rankedAttempt && !STATE.daily.attempt));
+  const blocked = loading || (daily && Boolean(STATE.daily.loadError));
   const rolling = Boolean(STATE.rollAnimation?.active);
-  const buildingChallenge = challengeCreationMode();
-  if (dailyChallengeActive()) {
-    const stage = currentDailyStage();
-    const selectedCount = STATE.daily.fixedPlayers.length + STATE.daily.lockedSelections.length;
-    const otherDailyRoute = dailyPathForCompetition(otherDailyCompetition());
-    const otherDailyLabel = currentDailyCompetition() === "worldcup" ? "Play the Ashes daily" : "Play the World Cup daily";
-    els.startSeries.classList.toggle("primary", stage === "recap");
-    els.startSeries.classList.toggle("secondary", stage !== "recap");
-    els.gameMode.textContent = currentDailyAttemptMode() === "practice"
-      ? `${competition.name} Daily Practice`
-      : `${competition.name} Daily`;
-    els.currentSquad.textContent = stage === "draft"
-      ? `Squad ${STATE.daily.currentRoll?.rollNumber ?? 1} of ${STATE.daily.challenge?.totalRolls ?? 4}`
-      : stage === "recap"
-        ? "Draft complete"
-        : "Reveal the first squad";
-    els.lineupStatus.textContent = stage === "recap"
-      ? `${STATE.daily.challenge?.totalRolls ?? 4} of ${STATE.daily.challenge?.totalRolls ?? 4} choices made`
-      : dailyChoiceProgressText();
-    els.rollSquad.hidden = STATE.view !== "game" || stage !== "intro";
-    els.rollSquad.textContent = STATE.daily.loadingAction || STATE.daily.loadingSummary ? "Loading..." : "Reveal the first squad";
-    els.rollSquad.disabled = STATE.view !== "game" || stage !== "intro" || STATE.daily.loadingAction || STATE.daily.loadingSummary || Boolean(STATE.daily.loadError) || !currentDailyChallengeId();
-    els.startSeries.hidden = STATE.view !== "game" || stage !== "recap";
-    els.startSeries.disabled = STATE.view !== "game" || stage !== "recap" || STATE.daily.loadingAction;
-    els.startSeries.textContent = STATE.daily.loadingAction
-      ? `Preparing ${competition.matchLabel}...`
-      : `Play the ${competition.matchLabel}`;
-    if (els.dailyRouteSwitch) {
-      els.dailyRouteSwitch.hidden = STATE.view !== "game";
-      els.dailyRouteSwitch.href = otherDailyRoute;
-      els.dailyRouteSwitch.textContent = otherDailyLabel;
-    }
+  const lineup = daily ? currentDailyLineupMap() : STATE.lineup;
+  const remaining = XI_SLOTS.map((_, index) => index).filter(index => !lineup.has(index));
+  const total = daily ? STATE.daily.challenge?.totalRolls ?? 4 : XI_SLOTS.length;
+  const picks = daily ? STATE.daily.lockedSelections.length : lineup.size;
+
+  els.gameView.dataset.draftStage = stage;
+  const date = STATE.daily.challenge?.date ?? currentDailyReferenceDateText();
+  els.gameSquadCount.textContent = daily
+    ? UK_DATE.format(new Date(`${date}T00:00:00Z`))
+    : "";
+  els.draftLoading.hidden = !loading;
+  els.draftContent.hidden = blocked;
+  els.draftProgress.hidden = blocked;
+  els.lineupStatus.textContent = complete ? "XI complete" : `Pick ${picks + 1} of ${total}`;
+  els.draftSteps.innerHTML = Array.from({length: total}, (_, index) =>
+    `<span data-step="${index < picks ? "locked" : index === picks ? "current" : "open"}"></span>`).join("");
+  els.draftNeeded.innerHTML = complete || blocked ? "" :
+    `<strong>Positions remaining</strong> <ul>${remaining.map(index => `<li>${dailySlotLabel(index)}</li>`).join("")}</ul>`;
+  els.xiSummary.innerHTML = `<strong>Your XI · ${lineup.size} of 11 selected</strong>${remaining.length
+    ? `<span>${remaining.length} positions remaining</span>` : ""}`;
+
+  els.rollSquad.hidden = blocked || complete || (daily ? stage !== "intro" : Boolean(STATE.currentSquad));
+  els.rollSquad.disabled = blocked || rolling || (daily && STATE.daily.loadingAction);
+  els.rollSquad.textContent = daily
+    ? STATE.daily.loadingAction ? "Loading squad…" : "Reveal the first squad"
+    : rolling ? "Rolling…" : `Roll ${competition.name} squad`;
+  els.startSeries.hidden = blocked || !complete || (!daily && challengeCreationMode());
+  els.startSeries.disabled = blocked || !complete || (daily && STATE.daily.loadingAction);
+  els.startSeries.classList.add("primary");
+  els.startSeries.classList.remove("secondary");
+  els.startSeries.textContent = daily
+    ? STATE.daily.loadingAction ? `Preparing ${competition.matchLabel}…` : `Play ${competition.matchLabel}`
+    : STATE.competition === "worldcup" ? "Play World Cup" : "Play Series";
+}
+
+function focusDraftControl(control) {
+  if (!control || control.hidden) return;
+  control.focus({preventScroll: true});
+  const bounds = control.getBoundingClientRect();
+  if (bounds.top < 16 || bounds.bottom > window.innerHeight - 16) {
+    control.scrollIntoView({block: "center", behavior: "instant"});
+  }
+}
+
+function renderDraftConfirmation(player, positions, daily = false) {
+  els.draftConfirm.hidden = !player || !positions.length;
+  if (els.draftConfirm.hidden) {
+    els.draftConfirm.replaceChildren();
     return;
   }
 
-  if (els.dailyRouteSwitch) {
-    els.dailyRouteSwitch.hidden = true;
-  }
-  els.startSeries.classList.remove("primary");
-  els.startSeries.classList.add("secondary");
-
-  els.gameMode.textContent = isChallengeMode()
-    ? `${currentModeDef().shortLabel} Challenge`
-    : currentModeDef().cardTitle;
-  els.currentSquad.textContent = currentSquadLabel();
-  els.lineupStatus.textContent = `${STATE.lineup.size} of ${XI_SLOTS.length} selected`;
-  els.rollSquad.hidden = false;
-  els.startSeries.hidden = STATE.view !== "game" || buildingChallenge;
-  els.startSeries.disabled = !lineupComplete() || STATE.view !== "game" || buildingChallenge;
-  els.startSeries.textContent = lineupComplete()
-    ? `Simulate the ${competition.simulationLabel}`
-    : `Fill XI to simulate (${STATE.lineup.size}/11)`;
-  els.rollSquad.textContent = rolling ? "Rolling..." : `Roll ${competition.name} squad`;
-  els.rollSquad.disabled = STATE.view !== "game" || lineupComplete() || Boolean(STATE.currentSquad) || rolling;
+  const busy = daily && STATE.daily.loadingAction;
+  const index = daily ? STATE.daily.pendingSlotIndex : STATE.pendingSlotIndex;
+  els.draftConfirm.innerHTML = `
+    <div class="draft-confirm-choice">
+      <strong>${escapeHtml(player.name)}</strong>
+      ${positions.length === 1 ? `<span>${dailySlotLabel(positions[0])}</span>` : `<label>Position
+        <select ${daily ? "data-daily-position" : "data-draft-position"} ${busy ? "disabled" : ""}>
+          ${positions.map(position => `<option value="${position}" ${position === index ? "selected" : ""}>${dailySlotLabel(position)}</option>`).join("")}
+        </select>
+      </label>`}
+    </div>
+    <button type="button" class="primary" ${daily ? "data-daily-lock" : "data-draft-lock"} ${busy ? "disabled" : ""}>${busy ? "Locking…" : "Lock Pick"}</button>
+    <small>Picks are final.</small>`;
+  els.draftConfirm.querySelector("select")?.addEventListener("change", event => {
+    const position = Number(event.target.value);
+    if (daily) STATE.daily.pendingSlotIndex = position;
+    else STATE.pendingSlotIndex = position;
+    renderBoard();
+  });
+  els.draftConfirm.querySelector("button").onclick = () => {
+    if (daily) void lockDailySelection(STATE.daily.pendingSlotIndex);
+    else lockFullDraftSelection(player, STATE.pendingSlotIndex);
+  };
 }
 
-function focusDailySelectionControls() {
-  const panel = els.rosterGrid.querySelector(".daily-lock-panel");
-  scrollBuilderTargetIntoView(panel);
-  panel?.querySelector("select, [data-daily-lock]")?.focus({preventScroll: true});
+function focusDraftConfirmation() {
+  focusDraftControl(els.draftConfirm.querySelector("select, button"));
 }
 
 function renderRoster() {
@@ -4554,80 +4456,54 @@ function renderRoster() {
     const selected = players.find((player) => player.id === STATE.daily.pendingPlayerId) ?? null;
     els.rosterGrid.dataset.competition = dailyCompetition.theme;
 
+    if (!STATE.daily.challenge?.id || STATE.daily.loadingSummary) {
+      els.rosterGrid.replaceChildren();
+      renderDraftConfirmation(null, []);
+      return;
+    }
+
     if (stage === "intro") {
       const oppositionLabel = STATE.daily.challenge?.opposition?.label ?? "today's opposition";
       const challengeDate = STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText();
       const matchLabel = dailyCompetition.matchLabel;
-      els.rosterTitle.textContent = "Reveal the first squad";
-      els.rosterSummary.textContent = `One ${matchLabel} against ${oppositionLabel}.`;
-      els.rosterGrid.innerHTML = `
-        <article class="copy-card daily-intro-card">
-          <h3>Four rolls. One ${matchLabel}.</h3>
-          ${dailyRemainingSlotsHtml()}
-          ${STATE.daily.comparison ? `<p>${escapeHtml(STATE.daily.comparison.displayName)} invited you to the ${escapeHtml(challengeDate)} daily. Finish to compare results. ${challengeDate !== currentDailyReferenceDateText() ? "Older games don’t count towards your streak." : ""}</p>` : ""}
-          <ul>
-            <li>Choose one player from each of four squads to complete your XI.</li>
-            <li>Lock each pick to reveal the next squad. Picks are final.</li>
-            <li>Everyone gets the same squads on ${escapeHtml(challengeDate)}.</li>
-            <li>Your first game counts. Practise afterwards.</li>
-          </ul>
-        </article>
-      `;
+      els.rosterTitle.textContent = "Seven players are ready";
+      els.rosterSummary.textContent = `Pick four players, then play one ${matchLabel} against ${oppositionLabel}.`;
+      els.rosterGrid.innerHTML = STATE.daily.comparison ? `<p class="draft-invite">${escapeHtml(STATE.daily.comparison.displayName)} challenged you to the ${escapeHtml(challengeDate)} daily. Finish to compare results.</p>` : "";
+      renderDraftConfirmation(null, []);
       return;
     }
 
     if (stage === "recap") {
-      els.rosterTitle.textContent = "Ready to play";
+      els.rosterTitle.textContent = "Your XI is ready";
       els.rosterSummary.textContent = currentDailyAttemptMode() === "ranked"
-        ? `XI complete. Play the ${dailyCompetition.matchLabel}.`
-        : "Practice game. Results don’t count towards rankings.";
-      els.rosterGrid.innerHTML = `
-        <article class="daily-recap-card">
-          <strong>${escapeHtml(currentDailyAttemptMode() === "ranked" ? "Ranked attempt ready" : "Practice attempt ready")}</strong>
-          <p>${escapeHtml(currentDailyAttemptMode() === "ranked"
-            ? `Ready? Play the ${dailyCompetition.matchLabel}.`
-            : `Play the ${dailyCompetition.matchLabel}. This is a practice game.`)}</p>
-        </article>
-      `;
+        ? "Your first result counts towards the daily leaderboard."
+        : "Practice match";
+      els.rosterGrid.replaceChildren();
+      renderDraftConfirmation(null, []);
       return;
     }
 
     els.rosterTitle.textContent = STATE.daily.currentRoll?.squadLabel ?? "Current squad";
-    els.rosterSummary.textContent = selected
-      ? `${selected.name}: choose a position and lock your pick.`
-      : `Choose a player, then lock your pick.`;
+    els.rosterSummary.textContent = STATE.daily.comparison
+    ? `${STATE.daily.comparison.displayName} challenged you. Finish to compare results.`
+    : "Choose one player. Ratings are hidden.";
 
     if (!players.length) {
       els.rosterGrid.innerHTML = `<div class="placeholder">Loading the next squad...</div>`;
       return;
     }
 
-    els.rosterGrid.innerHTML = dailyRemainingSlotsHtml() + players
+    els.rosterGrid.innerHTML = players
       .map((player) => buildPlayerCardHtml(player, {
         selected: player.id === STATE.daily.pendingPlayerId,
         unavailable: !player.selectable || STATE.daily.loadingAction,
         slotIndexes: player.validSlotIndexes ?? [],
         buttonDataAttr: `data-daily-player-id="${player.id}"`,
-        note: player.selectable ? "Ratings stay hidden in the Daily Challenge." : player.unavailableReason || "Unavailable",
+        note: player.selectable ? "" : "Unavailable for this pick",
       }))
       .join("");
 
-    if (selected) {
-      els.rosterGrid.querySelector(".player-card.selected").insertAdjacentHTML("afterend", `<div class="daily-lock-panel">
-        <strong>${escapeHtml(selected.name)}</strong>
-        ${selected.validSlotIndexes.length === 1 ? `<p>Position: <strong>${dailySlotLabel(selected.validSlotIndexes[0])}</strong></p>` : `<label>Position <select data-daily-position ${STATE.daily.loadingAction ? "disabled" : ""}>
-          ${(selected.validSlotIndexes ?? []).map(index => `<option value="${index}" ${index === STATE.daily.pendingSlotIndex ? "selected" : ""}>${dailySlotLabel(index)}</option>`).join("")}
-        </select></label>`}
-        <button type="button" class="primary" data-daily-lock ${STATE.daily.loadingAction ? "disabled" : ""}>${STATE.daily.loadingAction ? "Locking…" : "Lock selection"}</button>
-        <small>Picks can’t be changed. Lock it to see the next squad.</small>
-      </div>`);
-      els.rosterGrid.querySelector("[data-daily-position]")?.addEventListener("change", event => {
-        STATE.daily.pendingSlotIndex = Number(event.target.value);
-      });
-      els.rosterGrid.querySelector("[data-daily-lock]")?.addEventListener("click", () => {
-        if (!STATE.daily.loadingAction) void lockDailySelection(STATE.daily.pendingSlotIndex);
-      });
-    }
+    renderDraftConfirmation(selected, selected?.validSlotIndexes ?? [], true);
 
     els.rosterGrid.querySelectorAll("[data-daily-player-id]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -4649,7 +4525,7 @@ function renderRoster() {
         renderRoster();
         renderBoard();
         if (nextPlayerId) {
-          focusDailySelectionControls();
+          focusDraftConfirmation();
         } else {
           [...els.rosterGrid.querySelectorAll("[data-daily-player-id]")].find(button => button.dataset.dailyPlayerId === playerId)?.focus({preventScroll: true});
         }
@@ -4679,12 +4555,13 @@ function renderRoster() {
         ? "A player has been locked. Roll another squad to continue."
         : `Roll a ${competition.name} squad to begin.`;
   } else if (selected) {
-    els.rosterSummary.textContent = `${selected.name} is selected. Pick one of the highlighted slots to lock them in.`;
+    els.rosterSummary.textContent = "Choose a player, then lock your pick.";
   } else {
     els.rosterSummary.textContent = `Choose a player, then lock your pick.`;
   }
   els.rosterGrid.dataset.competition = competition.theme;
 
+  renderDraftConfirmation(selected, selected ? availableSlotIndexesForPlayer(selected) : []);
   if (rolling || !players.length) {
     els.rosterGrid.innerHTML = `
       <div class="placeholder">
@@ -4718,7 +4595,7 @@ function renderRoster() {
           ? "Already in your XI."
           : availableSlots.length
             ? currentModeDraftNote()
-            : "No valid slot remains for this player.",
+            : "",
       });
     })
     .join("");
@@ -4729,8 +4606,9 @@ function renderRoster() {
       const nextPlayerId = STATE.selectedPlayerId === playerId ? null : playerId;
       const firstPreview = !STATE.selectedPlayerId && STATE.lineup.size === 0;
       STATE.selectedPlayerId = nextPlayerId;
+      STATE.pendingSlotIndex = nextPlayerId ? availableSlotIndexesForPlayer(STATE.catalog.find(player => player.id === nextPlayerId))[0] : null;
       if (nextPlayerId) {
-        announce("Player selected. Choose a highlighted slot.");
+        announce("Player selected. Confirm your position and lock your pick.");
         if (firstPreview) {
           trackStandardEvent("first_player_viewed", { mode: analyticsModeValue() });
         }
@@ -4738,7 +4616,9 @@ function renderRoster() {
       renderRoster();
       renderBoard();
       if (nextPlayerId) {
-        scrollBuilderTargetIntoView(els.board.closest(".board-panel") ?? els.board);
+        focusDraftConfirmation();
+      } else {
+        els.rosterGrid.querySelector(`[data-player-id="${playerId}"]`)?.focus({preventScroll: true});
       }
     });
   });
@@ -4753,24 +4633,8 @@ function renderBoard() {
     const pendingPlayer = STATE.daily.currentRoll?.players?.find((player) => player.id === STATE.daily.pendingPlayerId) ?? null;
     const lineupMap = currentDailyLineupMap();
 
-    if (stage === "recap") {
-      els.board.innerHTML = `
-        <div class="daily-board">
-          ${dailyBoardGridHtml(lineupMap)}
-        </div>
-      `;
-      return;
-    }
-
-    const targetSlotIndexes = pendingPlayer?.validSlotIndexes ?? [];
-    els.board.innerHTML = `
-      <div class="daily-board">
-        ${dailyBoardGridHtml(lineupMap, targetSlotIndexes)}
-        ${pendingPlayer ? "" : `
-          <div class="placeholder">${stage === "intro" ? "Reveal the first squad to begin." : "Select one player from the current squad to continue."}</div>
-        `}
-      </div>
-    `;
+    const targetSlotIndexes = stage === "recap" ? [] : pendingPlayer?.validSlotIndexes ?? [];
+    els.board.innerHTML = dailyBoardGridHtml(lineupMap, targetSlotIndexes);
 
     els.board.querySelectorAll("[data-daily-slot-index]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -4785,7 +4649,7 @@ function renderBoard() {
         const slotIndex = Number(button.dataset.dailySlotIndex);
         STATE.daily.pendingSlotIndex = slotIndex;
         renderRoster();
-        focusDailySelectionControls();
+        focusDraftConfirmation();
       });
     });
     return;
@@ -4799,7 +4663,7 @@ function renderBoard() {
       ${XI_SLOTS.map((slot, index) => {
         const player = STATE.lineup.get(index) ?? null;
         const canAccept = !rolling && selected ? slotAcceptsPlayer(slot, selected) : false;
-        const canClick = Boolean(selected && !player);
+        const canClick = canAccept && !player;
         return `
           <button
             class="slot ${player ? "filled" : "empty"} ${canAccept && canClick ? "target" : ""} ${canClick && !canAccept ? "ineligible" : ""}"
@@ -4811,7 +4675,7 @@ function renderBoard() {
             ${
               player
                 ? `<span class="slot-name">${escapeHtml(player.name)}</span><span class="slot-sub">${escapeHtml(player.roles[0])}</span>`
-                : `<span class="slot-sub">${selected ? (canAccept ? "Tap to place" : "Not available for this player") : "Waiting for a player"}</span>`
+                : `<span class="slot-sub">${selected ? (canAccept ? "Choose position" : "Unavailable") : "Open"}</span>`
             }
           </button>
         `;
@@ -4819,46 +4683,44 @@ function renderBoard() {
     </div>
   `;
 
-  els.board.querySelectorAll("[data-slot-index]").forEach((button) => {
-    button.addEventListener("click", () => {
-      button.blur();
-      const index = Number(button.dataset.slotIndex);
-      const slot = XI_SLOTS[index];
-      const player = STATE.catalog.find((candidate) => candidate.id === STATE.selectedPlayerId);
-      const valid = button.dataset.slotValid === "true";
-      if (!player || !slot || STATE.lineup.has(index)) return;
-      if (!valid || !slotAcceptsPlayer(slot, player)) {
-        announce(`${player.name} cannot be placed at ${slot.label}. Choose a highlighted slot.`);
-        return;
-      }
-      if (lineupContainsName(player.name)) return;
-
-      const firstPick = STATE.lineup.size === 0;
-      STATE.lineup.set(index, player);
-      if (STATE.lineup.size === XI_SLOTS.length && isChallengeMode()) {
-        const role = challengeLineupLoaded() ? "recipient" : "creator";
-        trackChallengeEvent("challenge_team_completed", { role });
-        if (role === "creator") {
-          trackChallengeEvent("challenge_link_generated", {
-            role,
-            challenge_ref: challengeRefForCode(challengeCodeForLineup(userLineup(), currentChallengePlayableMode())),
-          });
-        }
-      }
-      if (firstPick) {
-        trackStandardEvent("first_pick", { mode: analyticsModeValue() });
-      }
-      trackStandardEvent("player_assigned", { mode: analyticsModeValue() });
-      if (STATE.lineup.size === XI_SLOTS.length) {
-        trackStandardEvent("draft_completed", { mode: analyticsModeValue() });
-      }
-      STATE.selectedPlayerId = null;
-      STATE.currentSquad = null;
-      announce(`${player.name} assigned to ${slot.label}.`);
-      renderAll();
-      scrollBuilderTargetIntoView(els.rollSquad.closest(".controls") ?? els.rollSquad);
-    });
+  els.board.querySelectorAll('[data-slot-valid="true"]').forEach(button => {
+    button.onclick = () => {
+      STATE.pendingSlotIndex = Number(button.dataset.slotIndex);
+      renderDraftConfirmation(selected, availableSlotIndexesForPlayer(selected));
+      focusDraftConfirmation();
+    };
   });
+}
+
+function lockFullDraftSelection(player, index) {
+  const slot = XI_SLOTS[index];
+  if (!slot || !availableSlotIndexesForPlayer(player).includes(index) || lineupContainsName(player.name)) return;
+  const firstPick = STATE.lineup.size === 0;
+  STATE.lineup.set(index, player);
+  if (STATE.lineup.size === XI_SLOTS.length && isChallengeMode()) {
+    const role = challengeLineupLoaded() ? "recipient" : "creator";
+    trackChallengeEvent("challenge_team_completed", { role });
+    if (role === "creator") {
+      trackChallengeEvent("challenge_link_generated", {
+        role,
+        challenge_ref: challengeRefForCode(challengeCodeForLineup(userLineup(), currentChallengePlayableMode())),
+      });
+    }
+  }
+  if (firstPick) {
+    trackStandardEvent("first_pick", { mode: analyticsModeValue() });
+  }
+  trackStandardEvent("player_assigned", { mode: analyticsModeValue() });
+  if (STATE.lineup.size === XI_SLOTS.length) {
+    trackStandardEvent("draft_completed", { mode: analyticsModeValue() });
+  }
+  STATE.selectedPlayerId = null;
+  STATE.currentSquad = null;
+  announce(`${player.name} assigned to ${slot.label}.`);
+  renderAll();
+  focusDraftControl(lineupComplete()
+    ? challengeCreationMode() ? els.copyChallengeLink : els.startSeries
+    : els.rollSquad);
 }
 
 function setChallengeStatus(message) {
@@ -4912,6 +4774,7 @@ function renderChallengePanel() {
       : `${playableModeLabel} mode challenge.`
     : "";
   els.challengeLink.value = url;
+  els.challengeLink.parentElement.hidden = !ready;
   if (!ready || (!loadedChallenge && !generatedLink)) {
     setChallengeStatus("");
   }
@@ -5512,7 +5375,6 @@ function rollSquad() {
     if (frame) {
       animation.label = frame.label;
       els.rosterTitle.textContent = frame.squadLabel;
-      els.currentSquad.textContent = frame.label;
       renderGameMeta();
       renderRoster();
       renderBoard();
@@ -8035,6 +7897,14 @@ function formatShareText() {
 
 function init() {
   bindElements();
+  const compactBoard = window.matchMedia("(max-width: 850px)");
+  const roster = els.rosterGrid.parentElement;
+  const updateBoardLayout = () => {
+    els.boardPanel.open = !compactBoard.matches;
+    (compactBoard.matches ? els.gameView : roster).append(els.draftConfirm);
+  };
+  updateBoardLayout();
+  compactBoard.addEventListener("change", updateBoardLayout);
   resetSubmissionState();
   STATE.daily.participantId = loadOrCreateDailyParticipantId();
   const routeType = String(BOOTSTRAP?.route?.type ?? "").trim();

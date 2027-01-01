@@ -27,16 +27,6 @@ const VIEW_ATTRS = {
   series: "data-series-view",
 };
 
-function todayLongDate() {
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date());
-}
-
 function copyCard({ title, body, list = [] }) {
   return `
     <article class="copy-card">
@@ -189,134 +179,31 @@ function applyHomeLanding(html, options = {}) {
   return nextHtml;
 }
 
-function applyDailyLanding(html) {
-  const dateText = todayLongDate();
+function applyDailyLanding(html, competition = "ashes") {
+  const worldCup = competition === "worldcup";
+  const format = worldCup ? "ODI" : "Test";
+  const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date());
   let nextHtml = applyBaseView(html, {
     activeView: "game",
     activeTitleAttr: "data-game-title",
-    competition: "ashes",
+    competition,
   });
-
-  nextHtml = replaceElementText(nextHtml, "data-game-squad-count", dateText);
-  nextHtml = replaceElementText(nextHtml, "data-game-player-count", "4 hidden rolls");
-  nextHtml = replaceElementText(nextHtml, "data-game-mode", "Memory Daily");
-  nextHtml = replaceElementText(nextHtml, "data-game-eyebrow", "Daily Challenge");
-  nextHtml = replaceElementText(nextHtml, "data-game-title", "Play today's shared Ashes XI challenge");
-  nextHtml = replaceElementText(nextHtml, "data-current-squad", "Reveal the first squad");
-  nextHtml = replaceElementText(nextHtml, "data-lineup-status", "0 of 4 choices made");
-  nextHtml = replaceElementText(nextHtml, "data-roster-kicker", "How it works");
-  nextHtml = replaceElementText(nextHtml, "data-roster-title", "Seven players are already locked in");
-  nextHtml = replaceElementText(
-    nextHtml,
-    "data-roster-summary",
-    "Everyone gets the same hidden sequence. Your first ranked attempt is the entry that counts toward the daily leaderboard.",
-  );
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-roster-grid",
-    copyGrid([
-      {
-        title: "7 players pre-selected",
-        body: "7 players are already locked into your XI. No new squad is revealed until the draft begins.",
-      },
-      {
-        title: "4 hidden squad rolls",
-        body: "4 historic squads appear one at a time. You select 1 player from each squad and cannot preview future rolls.",
-      },
-      {
-        title: "Same squads for everyone",
-        body: `Every player receives the same sequence for ${dateText}, so results are directly comparable.`,
-      },
-      {
-        title: "One Test decides it",
-        body: "Once your XI is complete, you play a single one-off Test. Only the first ranked attempt is eligible for the daily leaderboard.",
-      },
-    ]),
-  );
-  nextHtml = replaceElementText(nextHtml, "data-board-title", "Your daily XI");
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-board-copy",
-    'Future squads stay hidden until you lock each pick. Read the <a href="/how-to-play">full rules</a> or compare completed teams on the <a href="/leaderboard">leaderboard</a>.',
-  );
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-board",
-    '<div class="placeholder">Load today\'s challenge to reveal the first squad.</div>',
-  );
-  nextHtml = replaceElementText(nextHtml, "data-roll-squad", "Load today\'s challenge");
-  nextHtml = setElementHidden(nextHtml, "data-daily-route-switch", false);
-  nextHtml = setElementAttribute(nextHtml, "data-daily-route-switch", "href", "/world-cup/daily");
-  nextHtml = replaceElementText(nextHtml, "data-daily-route-switch", "Try the World Cup daily");
-  nextHtml = setElementHidden(nextHtml, "data-start-series", true);
-  nextHtml = setElementHidden(nextHtml, "data-draft-meter", true);
-
-  return nextHtml;
-}
-
-function applyWorldCupDailyLanding(html) {
-  const dateText = todayLongDate();
-  let nextHtml = applyBaseView(html, {
-    activeView: "game",
-    activeTitleAttr: "data-game-title",
-    competition: "worldcup",
-  });
-
-  nextHtml = replaceElementText(nextHtml, "data-game-squad-count", dateText);
-  nextHtml = replaceElementText(nextHtml, "data-game-player-count", "4 hidden rolls");
-  nextHtml = replaceElementText(nextHtml, "data-game-mode", "World Cup Daily");
-  nextHtml = replaceElementText(nextHtml, "data-game-eyebrow", "World Cup Daily");
-  nextHtml = replaceElementText(nextHtml, "data-game-title", "Play today's shared World Cup XI challenge");
-  nextHtml = replaceElementText(nextHtml, "data-current-squad", "Reveal the first squad");
-  nextHtml = replaceElementText(nextHtml, "data-lineup-status", "0 of 4 choices made");
-  nextHtml = replaceElementText(nextHtml, "data-roster-kicker", "How it works");
-  nextHtml = replaceElementText(nextHtml, "data-roster-title", "Seven players are already locked in");
-  nextHtml = replaceElementText(
-    nextHtml,
-    "data-roster-summary",
-    "Everyone gets the same hidden sequence. Your first ranked attempt is the entry that counts toward the daily leaderboard.",
-  );
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-roster-grid",
-    copyGrid([
-      {
-        title: "7 players pre-selected",
-        body: "7 players are already locked into your XI. No new squad is revealed until the draft begins.",
-      },
-      {
-        title: "4 hidden squad rolls",
-        body: "4 historic World Cup squads appear one at a time. You select 1 player from each squad and cannot preview future rolls.",
-      },
-      {
-        title: "Same squads for everyone",
-        body: `Every player receives the same sequence for ${dateText}, so results are directly comparable.`,
-      },
-      {
-        title: "One ODI decides it",
-        body: "Once your XI is complete, you play a single ODI. Only the first ranked attempt is eligible for the daily leaderboard.",
-      },
-    ]),
-  );
-  nextHtml = replaceElementText(nextHtml, "data-board-title", "Your daily World Cup XI");
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-board-copy",
-    'Future squads stay hidden until you lock each pick. Compare completed teams on the <a href="/world-cup/leaderboard">World Cup community picks</a> or read the <a href="/how-to-play">full rules</a>.',
-  );
-  nextHtml = replaceElementInnerHtml(
-    nextHtml,
-    "data-board",
-    '<div class="placeholder">Load today\'s World Cup challenge to reveal the first squad.</div>',
-  );
-  nextHtml = replaceElementText(nextHtml, "data-roll-squad", "Load today\'s challenge");
-  nextHtml = setElementHidden(nextHtml, "data-daily-route-switch", false);
-  nextHtml = setElementAttribute(nextHtml, "data-daily-route-switch", "href", "/daily");
-  nextHtml = replaceElementText(nextHtml, "data-daily-route-switch", "Try the Ashes daily");
-  nextHtml = setElementHidden(nextHtml, "data-start-series", true);
-  nextHtml = setElementHidden(nextHtml, "data-draft-meter", true);
-
-  return nextHtml;
+  nextHtml = setElementAttribute(nextHtml, "data-game-view", "data-draft-stage", "intro");
+  nextHtml = replaceElementText(nextHtml, "data-game-squad-count", date);
+  nextHtml = replaceElementText(nextHtml, "data-game-eyebrow", `${format} · Daily challenge`);
+  nextHtml = replaceElementText(nextHtml, "data-game-title", worldCup ? "World Cup Daily" : "Ashes Daily");
+  nextHtml = setElementHidden(nextHtml, "data-draft-loading", false);
+  nextHtml = replaceElementInnerHtml(nextHtml, "data-draft-loading", `
+    <p role="status">Loading today’s XI…</p>
+    <noscript>
+      <h2>One ${format} decides it</h2>
+      <p>7 players are already locked into your XI. 4 historic ${worldCup ? "World Cup " : ""}squads appear one at a time.
+        Your first ranked attempt is the entry that counts toward the daily leaderboard.</p>
+      <p>Enable JavaScript to play today’s draft. <a href="/how-to-play">Read the rules</a>.</p>
+    </noscript>`);
+  nextHtml = setElementHidden(nextHtml, "data-draft-content", true);
+  nextHtml = setElementHidden(nextHtml, "data-roll-squad", true);
+  return setElementHidden(nextHtml, "data-draft-meter", true);
 }
 
 function applyLeaderboardLanding(html) {
@@ -613,11 +500,8 @@ function applyChallengeLanding(html) {
   });
 
   nextHtml = replaceElementText(nextHtml, "data-game-squad-count", "Historic squads");
-  nextHtml = replaceElementText(nextHtml, "data-game-player-count", "11 picks");
-  nextHtml = replaceElementText(nextHtml, "data-game-mode", "Challenge");
   nextHtml = replaceElementText(nextHtml, "data-game-eyebrow", "Challenge a Friend");
-  nextHtml = replaceElementText(nextHtml, "data-game-title", "Build an Ashes XI and challenge a friend");
-  nextHtml = replaceElementText(nextHtml, "data-current-squad", "Roll a squad");
+  nextHtml = replaceElementText(nextHtml, "data-game-title", "Challenge a Friend");
   nextHtml = replaceElementText(nextHtml, "data-lineup-status", "Awaiting first pick");
   nextHtml = replaceElementText(nextHtml, "data-roster-kicker", "How it works");
   nextHtml = replaceElementText(nextHtml, "data-roster-title", "How Challenge a Friend works");
@@ -669,7 +553,7 @@ function pageHtmlTransform(pageKey) {
     case "daily":
       return applyDailyLanding;
     case "worldCupDaily":
-      return applyWorldCupDailyLanding;
+      return html => applyDailyLanding(html, "worldcup");
     case "challenge":
       return applyChallengeLanding;
     case "leaderboard":

@@ -233,7 +233,7 @@ test("challenge landing explains the friend flow in initial HTML", async () => {
   const { html } = await renderRoute(challengeLandingRoute, "/challenge");
 
   assert.equal(extractTitle(html), PUBLIC_PAGE_DEFS.challenge.title);
-  assert.equal(extractH1Text(html), "Build an Ashes XI and challenge a friend");
+  assert.equal(extractH1Text(html), "Challenge a Friend");
   assert.match(html, /data-challenge-mode/u);
   assert.match(html, /<option value="classic">Classic<\/option>/u);
   assert.match(html, /<option value="memory">Memory<\/option>/u);
@@ -258,7 +258,7 @@ test("world cup daily route includes stable explanatory content and ODI language
   const { html } = await renderRoute(worldCupDailyRoute, "/world-cup/daily");
 
   assert.equal(extractTitle(html), PUBLIC_PAGE_DEFS.worldCupDaily.title);
-  assert.equal(extractH1Text(html), "Play today's shared World Cup XI challenge");
+  assert.equal(extractH1Text(html), "World Cup Daily");
   assert.match(html, /4 historic World Cup squads appear one at a time\./u);
   assert.match(html, /One ODI decides it/u);
   assert.match(html, /href="\/daily"/u);

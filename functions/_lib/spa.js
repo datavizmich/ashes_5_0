@@ -35,7 +35,7 @@ function escapeRegex(value) {
 
 export function replaceElementInnerHtml(html, dataAttribute, replacement) {
   const pattern = new RegExp(
-    `(<([a-z0-9-]+)([^>]*\\s${escapeRegex(dataAttribute)}(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)>)[\\s\\S]*?(</\\2>)`,
+    `(<([a-z0-9-]+)([^>]*\\s${escapeRegex(dataAttribute)}(?=\\s|=|>)(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)>)[\\s\\S]*?(</\\2>)`,
     "iu",
   );
   return html.replace(pattern, `$1${replacement}$4`);
@@ -47,14 +47,14 @@ export function replaceElementText(html, dataAttribute, text) {
 
 export function retagElement(html, dataAttribute, nextTagName) {
   const pattern = new RegExp(
-    `<([a-z0-9-]+)([^>]*\\s${escapeRegex(dataAttribute)}(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)>([\\s\\S]*?)</\\1>`,
+    `<([a-z0-9-]+)([^>]*\\s${escapeRegex(dataAttribute)}(?=\\s|=|>)(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)>([\\s\\S]*?)</\\1>`,
     "iu",
   );
   return html.replace(pattern, `<${nextTagName}$2>$3</${nextTagName}>`);
 }
 
 export function setElementHidden(html, dataAttribute, hidden) {
-  const pattern = new RegExp(`(<[a-z0-9-]+[^>]*\\s${escapeRegex(dataAttribute)}(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)(>)`, "iu");
+  const pattern = new RegExp(`(<[a-z0-9-]+[^>]*\\s${escapeRegex(dataAttribute)}(?=\\s|=|>)(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)(>)`, "iu");
   return html.replace(pattern, (_, start, end) => {
     const hasHidden = /\shidden(?:=|>|\s)/iu.test(start + end);
     if (hidden && !hasHidden) {
@@ -68,7 +68,7 @@ export function setElementHidden(html, dataAttribute, hidden) {
 }
 
 export function setElementAttribute(html, dataAttribute, attributeName, value) {
-  const pattern = new RegExp(`(<[a-z0-9-]+[^>]*\\s${escapeRegex(dataAttribute)}(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)(>)`, "iu");
+  const pattern = new RegExp(`(<[a-z0-9-]+[^>]*\\s${escapeRegex(dataAttribute)}(?=\\s|=|>)(?:=(?:"[^"]*"|'[^']*'|[^\\s>]+))?[^>]*)(>)`, "iu");
   return html.replace(pattern, (_, start, end) => {
     const attributePattern = new RegExp(`\\s${escapeRegex(attributeName)}=(?:"[^"]*"|'[^']*'|[^\\s>]+)`, "iu");
     const nextStart = attributePattern.test(start)

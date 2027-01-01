@@ -40,9 +40,9 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=match-worm" />
+    <link rel="stylesheet" href="/styles.css?v=compact-drafts" />
     <link rel="stylesheet" href="/retention.css?v=question-results" />
-    <script type="module" src="/app.js?v=match-worm"></script>
+    <script type="module" src="/app.js?v=compact-drafts"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -279,30 +279,22 @@
           <button class="ghost" data-back-home type="button">Home</button>
         </header>
 
-        <section class="panel game-meta">
-          <div class="meta-badges">
-            <span data-game-squad-count>Historic squads</span>
-            <span data-game-player-count>Player pool ready</span>
-            <span data-game-mode>Classic</span>
-          </div>
-        </section>
-
-        <header class="hero hero-game">
+        <header class="draft-header">
           <div>
             <p class="eyebrow" data-game-eyebrow>XI builder</p>
-            <h2 class="hero-title" data-game-title>Roll a squad. Choose one player. Place them in the XI.</h2>
+            <h2 class="hero-title" data-game-title>Build Your Ashes XI</h2>
           </div>
-          <div class="hero-card">
-            <div class="stat">
-              <span>Current squad</span>
-              <strong data-current-squad>Roll a squad</strong>
-            </div>
-            <div class="stat">
-              <span>XI status</span>
-              <strong data-lineup-status>Awaiting first pick</strong>
-            </div>
+          <div class="draft-header-side">
+            <span data-game-squad-count></span>
+            <div class="daily-name-inline" data-daily-name-inline hidden></div>
           </div>
         </header>
+
+        <div class="draft-progress" data-draft-progress hidden>
+          <strong data-lineup-status></strong>
+          <span class="draft-steps" data-draft-steps aria-hidden="true"></span>
+        </div>
+        <div class="draft-loading" data-draft-loading hidden><p role="status">Loading today’s XI…</p></div>
 
         <section class="panel challenge-panel" data-challenge-panel hidden>
           <div class="panel-header">
@@ -347,13 +339,9 @@
           <p class="share-status" data-challenge-status aria-live="polite"></p>
         </section>
 
-        <section class="controls">
-          <div class="daily-name-inline" data-daily-name-inline hidden></div>
+        <section class="controls draft-actions">
           <button class="primary roll-action" data-roll-squad type="button">Roll squad</button>
           <button class="secondary" data-start-series type="button" hidden>Simulate the series</button>
-          <a class="secondary button-link" data-daily-route-switch href="/world-cup/daily" hidden>
-            Try the World Cup daily
-          </a>
         </section>
 
         <div class="daily-load-error" data-daily-load-error hidden role="status">
@@ -362,8 +350,9 @@
           <a class="secondary button-link" data-daily-error-today href="/daily">Play today’s challenge</a>
         </div>
 
-        <section class="content">
+        <section class="content" data-draft-content>
           <section class="panel roster-panel">
+            <div class="draft-needed" data-draft-needed></div>
             <div class="panel-header">
               <div>
                 <p class="panel-kicker" data-roster-kicker>Squad pool</p>
@@ -372,18 +361,17 @@
               <p class="panel-subtitle" data-roster-summary>Roll a squad to see the players.</p>
             </div>
             <div class="roster-grid" data-roster-grid></div>
+            <div class="draft-confirm" data-draft-confirm hidden></div>
           </section>
 
-          <section class="panel board-panel">
+          <details class="panel board-panel" data-board-panel open>
+            <summary class="xi-summary" data-xi-summary>Your XI</summary>
             <div class="panel-header">
-              <div>
-                <p class="panel-kicker">XI board</p>
-                <h2 data-board-title>Your Test side</h2>
-              </div>
-              <div class="panel-subtitle panel-subtitle-rich" data-board-copy>Click a player first, then click a valid slot.</div>
+              <h2 data-board-title>Your Test side</h2>
+              <div class="panel-subtitle panel-subtitle-rich" data-board-copy></div>
             </div>
             <div class="board" data-board></div>
-          </section>
+          </details>
         </section>
 
         <section class="panel draft-meter" data-draft-meter>
