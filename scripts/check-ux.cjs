@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const origin = 'http://localhost:8788';
-const dir = path.join(__dirname, '..', 'artifacts', 'ux-review');
+const origin = process.env.ASHES_UX_ORIGIN ?? 'http://localhost:8788';
+const dir = process.env.ASHES_UX_ARTIFACT_DIR ?? path.join(__dirname, '..', 'artifacts', 'ux-review');
 fs.mkdirSync(dir, { recursive: true });
 const widths = [320,375,390,430,768,1024,1440];
 let browser;
@@ -31,6 +31,30 @@ async function visible(page,selector) {
  await locator.waitFor({state:'visible'});
  return locator;
 }
+async function readDraftOrder(page) {
+ const order = await page.locator('[data-board] .slot-name').allTextContents();
+ assert.equal(order.length, 11, 'all draft slots are filled');
+ return order;
+}
+async function checkLazyScorecard(details, homeOrder, awayOrder) {
+ const body = details.locator('[data-match-scorecard-body]');
+ assert.equal(await body.locator('tr').count(), 0, 'closed scorecard has no rendered rows');
+ await details.locator('summary').click();
+ await body.locator('tr').first().waitFor();
+ for (const [side, expected] of [homeOrder, awayOrder].entries()) {
+  if (!expected) continue;
+  const actual = await body.locator('.batting-table').nth(side).locator('tbody td:first-child').allTextContents();
+  // All-out scorecards can omit batters marked DNB.
+  assert.ok(actual.length >= 5, 'scorecard displays the top five batters');
+  assert.deepEqual(actual, expected.slice(0, actual.length), 'scorecard batting order follows the locked draft slots');
+ }
+ const rows = await body.locator('tr').count();
+ await details.locator('summary').click();
+ await details.locator('summary').click();
+ assert.equal(await body.locator('tr').count(), rows, 'reopening preserves all rows');
+ await details.locator('summary').click();
+}
+
 async function screenshot(page,name,fullPage=false) {
  await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
  await page.screenshot({path:dir+'/'+name+'.png',fullPage,timeout:20000});
@@ -62,9 +86,18 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
  for(let i=0;i<4;i++) await pick(page, alternate);
  await visible(page,'[data-start-series]:enabled');
  assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-start-series')),true,'final pick focused Play');
+ const order = await readDraftOrder(page);
  await page.locator('[data-start-series]').click();
  if(playback) await (await visible(page,'[data-worm-skip]')).click();
  await visible(page,'[data-series-view]:visible [data-share-result]');
+ return order;
+}
+async function finishFullDraft(page) {
+ for (let i = 0; i < 11; i++) {
+  await (await visible(page, '[data-roll-squad]:enabled')).click();
+  await (await visible(page, '[data-player-id]:enabled')).click();
+  await page.locator('[data-draft-lock]').click();
+ }
 }
 (async()=>{
  browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});
@@ -95,6 +128,7 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
  for(let i=0;i<3;i++) await pick(page);
  await visible(page,'[data-start-series]:enabled');
  assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-start-series')),true);
+ const ashesOrder = await readDraftOrder(page);
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.locator('[data-start-series]').click();
  await visible(page,'[data-worm-skip]');
@@ -108,6 +142,7 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
  await assertLayout(page,'results',390);
  await page.waitForFunction(()=>document.querySelector('[data-daily-next]').textContent.includes('World Cup Daily'));
  await screenshot(page,'after-results-390',true);
+ await checkLazyScorecard(page.locator('[data-daily-scorecard]'), ashesOrder);
  await page.locator('[data-share-result]').click();
  await page.waitForFunction(()=>Boolean(window.__testNativeShare));
  const shared=await page.evaluate(()=>window.__testNativeShare);
@@ -155,9 +190,10 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
  console.log('Expired invite redirects the player to today’s daily passed');
 
  await goto(page,'/world-cup/daily');
- await finishDaily(page,{playback:true});
+ const worldCupOrder = await finishDaily(page,{playback:true});
  await page.waitForFunction(()=>document.querySelector('[data-daily-next]').textContent.includes('Mystery Cricketer'));
  await screenshot(page,'after-odi-results-390',true);
+ await checkLazyScorecard(page.locator('[data-daily-scorecard]'), worldCupOrder);
  console.log('World Cup daily and context-aware quiz recommendation passed');
 
  await goto(page,'/');
@@ -226,11 +262,8 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
   await goto(draft,path);
   const play=draft.locator('[data-play-game]');
   if(await play.isVisible()) await play.click();
-  for(let i=0;i<11;i++){
-   await (await visible(draft,'[data-roll-squad]:enabled')).click();
-   await (await visible(draft,'[data-player-id]:enabled')).click();
-   await draft.locator('[data-draft-lock]').click();
-  }
+  await finishFullDraft(draft);
+  const order = await readDraftOrder(draft);
   if(path==='/challenge'){
    const button=await visible(draft,'[data-copy-challenge-link]:enabled');
    await button.click();
@@ -239,14 +272,22 @@ async function finishDaily(page,{begin=true,playback=false,alternate=false}={}) 
    assert.match(invite,/\/c\//);
    await goto(friendPage,new URL(invite).pathname);
    await (await visible(friendPage,'[data-play-game]')).click();
-   await (await visible(friendPage,'[data-roll-squad]:enabled')).click();
-   await visible(friendPage,'[data-player-id]:enabled');
+   await finishFullDraft(friendPage);
+   const friendOrder = await readDraftOrder(friendPage);
+   await (await visible(friendPage,'[data-start-series]:enabled')).click();
+   await (await visible(friendPage,'[data-series-all]')).click();
+   await visible(friendPage,'[data-share-result]');
+   await checkLazyScorecard(friendPage.locator('[data-series-feed] [data-match-scorecard]:visible').last(), friendOrder, order);
   } else {
    const start=await visible(draft,'[data-start-series]:enabled');
    assert.equal(await draft.evaluate(()=>document.activeElement.hasAttribute('data-start-series')),true);
    await start.click();
    await (await visible(draft,'[data-series-all]')).click();
    await visible(draft,'[data-share-result]');
+   await checkLazyScorecard(draft.locator('[data-series-feed] [data-match-scorecard]:visible').last(), order);
+   const previous = draft.locator('.previous-match').first();
+   await previous.locator('summary').first().click();
+   await checkLazyScorecard(previous.locator('[data-match-scorecard]'));
   }
   console.log(path,'passed');
  }

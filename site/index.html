@@ -34,15 +34,9 @@
     />
     <meta name="twitter:url" content="https://ashes-5-0.co.uk/" />
     <meta name="twitter:image" content="https://ashes-5-0.co.uk/social/daily-cricket.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/styles.css?v=compact-drafts" />
-    <link rel="stylesheet" href="/retention.css?v=cricket-quiz" />
-    <script type="module" src="/app.js?v=compact-drafts"></script>
+    <link rel="stylesheet" href="/styles.css?v=local-fonts" />
+    <link rel="stylesheet" href="/retention.css?v=local-fonts" />
+    <script type="module" src="/app.js?v=speed"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -492,9 +486,9 @@
         </section>
 
         <section class="panel daily-friend-comparison" data-daily-friend-comparison hidden></section>
-        <details class="panel collapsible-panel" data-daily-scorecard hidden>
+        <details class="panel collapsible-panel" data-daily-scorecard data-match-scorecard="0" hidden>
           <summary class="panel-header collapsible-summary"><h2>Full scorecard</h2></summary>
-          <div class="collapsible-body scorecard-stack" data-daily-scorecard-body></div>
+          <div class="collapsible-body scorecard-stack" data-match-scorecard-body></div>
         </details>
         <details class="panel daily-results-panel collapsible-panel" data-daily-community-panel hidden>
           <summary class="panel-header collapsible-summary"><h2>Community selections</h2></summary>

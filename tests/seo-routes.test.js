@@ -213,7 +213,18 @@ test("secondary routes expose only one visible home control at the top", async (
 
 test("current homepage assets are versioned and daily routes retain bootstrap data", async () => {
   const home = await renderRoute(homeRoute, "/");
-  assert.match(home.html, /src="\/app\.js\?v=[^"]+"/u);
+  assert.match(home.html, /src="\/ui\/public-page\.js\?v=[^"]+"/u);
+  assert.doesNotMatch(home.html, /src="\/app\.js/u);
+  for (const [handler, path] of [[aboutRoute, "/about"], [howToPlayRoute, "/how-to-play"], [feedbackRoute, "/feedback"]]) {
+    const { html } = await renderRoute(handler, path);
+    assert.match(html, /src="\/ui\/public-page\.js/u);
+    assert.match(html, /data-home-squads-label>Ashes squads</u);
+    assert.doesNotMatch(html, /src="\/app\.js/u);
+  }
+  for (const param of ["c", "challenge", "r"]) {
+    const legacy = await renderRoute(homeRoute, `/?${param}=saved-game`);
+    assert.match(legacy.html, /src="\/app\.js\?v=[^"]+"/u);
+  }
   assert.match(home.html, /href="\/styles\.css\?v=[^"]+"/u);
   assert.doesNotMatch(home.html, /00:00 UTC/u);
   assert.match(home.html, /data-recent-record="ashes"/u);

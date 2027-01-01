@@ -188,10 +188,12 @@ export async function renderSpaPage(context, options = {}) {
     html = html.replace("</head>", `${structuredDataMarkup}</head>`);
   }
 
-  if (bootstrapScript) {
+  if (bootstrapScript || options.entryScriptPath) {
     html = html.replace(
       /<script type="module" src="\/app\.js(?:\?[^"<>]*)?"><\/script>/u,
-      (script) => `${bootstrapScript}${script}`,
+      (script) => `${bootstrapScript}${options.entryScriptPath
+        ? `<script type="module" src="${escapeHtml(options.entryScriptPath)}"></script>`
+        : script}`,
     );
   }
 

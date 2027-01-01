@@ -1,20 +1,9 @@
+import { initSiteNav } from "./site-nav.js";
 import { renderQuestionContent } from "../shared/question-markup.js";
 import { loadOrCreateDailyParticipantId } from "../shared/participant.js";
 import { initDailyQuestion } from "./daily-question.js";
 
-const nav = document.querySelector("[data-site-nav]");
-const toggle = nav?.querySelector("[data-nav-toggle]");
-function setMenu(open) {
-  nav.dataset.open = String(open);
-  toggle.setAttribute("aria-expanded", String(open));
-}
-toggle?.addEventListener("click", () => setMenu(nav.dataset.open !== "true"));
-nav?.addEventListener("keydown", event => {
-  if (event.key === "Escape" && nav.dataset.open === "true") {
-    setMenu(false);
-    toggle.focus();
-  }
-});
+initSiteNav(document.querySelector("[data-site-nav]"));
 
 const root = document.querySelector(".quiz-page");
 if (root.querySelector("#daily-question")) {

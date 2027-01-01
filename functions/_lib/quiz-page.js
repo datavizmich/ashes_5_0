@@ -91,10 +91,10 @@ export function renderQuizPage(context, archive = false) {
     description: page.description,
     canonical: canonical.href,
     robots: faceted ? "noindex, follow" : "index, follow",
+    entryScriptPath: "/ui/cricket-quiz.js",
     htmlTransform(html) {
       const layout = html
-        .replace(/(<main\b[^>]*>)[\s\S]*?(<\/main>)/u, (_, start, end) => `${start}<div class="quiz-page">${content}</div>${end}`)
-        .replace(/<script type="module" src="\/app\.js[^"]*"><\/script>/u, '<script type="module" src="/ui/cricket-quiz.js"></script>');
+        .replace(/(<main\b[^>]*>)[\s\S]*?(<\/main>)/u, (_, start, end) => `${start}<div class="quiz-page">${content}</div>${end}`);
       return setElementHidden(setElementHidden(layout, "data-site-nav", false), "data-feedback-toggle", true);
     },
   });

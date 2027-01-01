@@ -169,9 +169,11 @@ function teamBattingRanking(lineup, teamEdge, rng, noiseScale = 18) {
     .sort((left, right) => right.value - left.value);
 }
 
-function buildMatchPlan(lineup, rng) {
+function buildMatchPlan(lineup, rng, useDraftOrder = false) {
+  // Keep the seeded bowling and innings draws in the same sequence.
+  const rankedBatters = teamBattingRanking(lineup, 0, rng, 7);
   return {
-    battingOrder: teamBattingRanking(lineup, 0, rng, 7).map((item) => item.player),
+    battingOrder: useDraftOrder ? lineup : rankedBatters.map((item) => item.player),
     bowlingRanks: teamBowlingRanking(lineup, 0, rng, 8),
   };
 }
@@ -925,8 +927,8 @@ function buildLimitedOversBowlingScorecard(lineup, inningsTotal, inningsBalls, w
     .sort((left, right) => right.wickets - left.wickets || left.runs - right.runs);
 }
 
-function simulateDeterministicLimitedOversMatch(userLineup, oppositionLineup, conditions = {}, rng) {
-  const userPlan = buildMatchPlan(userLineup, rng);
+function simulateDeterministicLimitedOversMatch(userLineup, oppositionLineup, conditions, rng, useDraftOrder) {
+  const userPlan = buildMatchPlan(userLineup, rng, useDraftOrder);
   const oppositionPlan = buildMatchPlan(oppositionLineup, rng);
   const user1 = buildLimitedOversBattingScorecard(userLineup, oppositionLineup, 1, conditions, rng, null, 50, {
     battingOrder: userPlan.battingOrder,
@@ -1134,8 +1136,8 @@ function testMatchBallBudget(conditions = {}) {
   return 2700 + pitchAdjustment;
 }
 
-function simulateDeterministicTestMatch(userLineup, oppositionLineup, conditions, rng) {
-  const userPlan = buildMatchPlan(userLineup, rng);
+function simulateDeterministicTestMatch(userLineup, oppositionLineup, conditions, rng, useDraftOrder) {
+  const userPlan = buildMatchPlan(userLineup, rng, useDraftOrder);
   const oppositionPlan = buildMatchPlan(oppositionLineup, rng);
   let remainingMatchBalls = testMatchBallBudget(conditions);
   const user1 = buildBattingScorecard(userLineup, oppositionLineup, 1, conditions, rng, null, 0, {
@@ -1239,9 +1241,9 @@ function simulateDeterministicTestMatch(userLineup, oppositionLineup, conditions
   };
 }
 
-export function buildSingleTestSeries(userLineup, oppositionLineup, conditions = {}, seed = "") {
+export function buildSingleTestSeries(userLineup, oppositionLineup, conditions = {}, seed = "", { useDraftOrder = true } = {}) {
   const rng = createSeededRandom(seed);
-  const match = simulateDeterministicTestMatch(userLineup, oppositionLineup, conditions, rng);
+  const match = simulateDeterministicTestMatch(userLineup, oppositionLineup, conditions, rng, useDraftOrder);
   const venueLabel = conditions.venueLabel || conditions.venue || "Daily conditions";
   const userInnings1 = match.innings.user1;
   const starInnings1 = match.innings.star1;
@@ -1303,9 +1305,9 @@ export function buildSingleTestSeries(userLineup, oppositionLineup, conditions =
   };
 }
 
-export function buildSingleLimitedOversMatch(userLineup, oppositionLineup, conditions = {}, seed = "") {
+export function buildSingleLimitedOversMatch(userLineup, oppositionLineup, conditions = {}, seed = "", { useDraftOrder = true } = {}) {
   const rng = createSeededRandom(seed);
-  const match = simulateDeterministicLimitedOversMatch(userLineup, oppositionLineup, conditions, rng);
+  const match = simulateDeterministicLimitedOversMatch(userLineup, oppositionLineup, conditions, rng, useDraftOrder);
   const venueLabel = conditions.venueLabel || conditions.venue || "Daily ODI conditions";
   const userInnings1 = match.innings.user1;
   const starInnings1 = match.innings.star1;

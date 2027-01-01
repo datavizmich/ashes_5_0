@@ -4,11 +4,12 @@ import { readDailyHistory, recordDailyCompletion, dailyHistoryStats } from "../s
 
 // A read-only loader: deliberately does not use app.js's mutable STATE.daily.
 export async function fetchDailySummary(game, participantId, fetchImpl = fetch) {
-  const query = participantId ? `?participantId=${encodeURIComponent(participantId)}` : "";
+  const query = new URLSearchParams({ view: "status" });
+  if (participantId) query.set("participantId", participantId);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetchImpl(`${game.api}${query}`, {
+    const response = await fetchImpl(`${game.api}?${query}`, {
       headers: { Accept: "application/json" }, cache: "no-store", signal: controller.signal,
     });
     const payload = await response.json();

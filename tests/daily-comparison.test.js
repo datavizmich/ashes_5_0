@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureDailyStoreSchema, saveDailyAttemptResult } from '../functions/_lib/daily-store.js';
+import { ensureDailyStoreSchema, rankedDailyUsesDraftOrder, saveDailyAttemptResult } from '../functions/_lib/daily-store.js';
 import { onRequestGet, onRequestPost } from '../functions/api/daily/comparison.js';
 import { onRequestPost as createInvite } from '../functions/api/daily/invite.js';
 
@@ -28,6 +28,22 @@ async function comparisonDatabase() {
   sql.exec(readFileSync(new URL('../migrations/0009_daily_result_invites.sql', import.meta.url), 'utf8'));
   return { db, sql };
 }
+
+test('ranked batting order is consistent within a daily challenge', async t => {
+  const { db, sql } = await comparisonDatabase();
+  t.after(() => sql.close());
+  const previousDaily = 'daily-ashes-2026-11-14';
+  const newDaily = 'daily-ashes-2026-11-15';
+  const addCompleted = sql.prepare(`INSERT INTO daily_attempts
+    (id,challenge_id,participant_id,attempt_mode,submission_key,draft_complete,simulation_complete,result_json,created_at,updated_at)
+    VALUES (?, ?, ?, ?, ?, 1, 1, ?, '2026-11-14', '2026-11-14')`);
+  addCompleted.run('legacy', previousDaily, 'p1', 'ranked', 'k1', JSON.stringify({ matches: [] }));
+  addCompleted.run('practice', newDaily, 'p2', 'practice', 'k2', JSON.stringify({ matches: [] }));
+  assert.equal(await rankedDailyUsesDraftOrder(db, previousDaily), false);
+  assert.equal(await rankedDailyUsesDraftOrder(db, newDaily), true);
+  addCompleted.run('fresh', newDaily, 'p3', 'ranked', 'k3', JSON.stringify({ draftBattingOrder: true }));
+  assert.equal(await rankedDailyUsesDraftOrder(db, newDaily), true);
+});
 
 test('shared daily results expose only public comparison fields and reject hidden or practice attempts', async t => {
   const { db, sql } = await comparisonDatabase();

@@ -8,6 +8,7 @@ import {
   fetchDailyAttemptState,
   fetchRankedDailyAttemptByParticipant,
   listCompletedRankedDailyAttempts,
+  rankedDailyUsesDraftOrder,
   saveDailyAttemptResult,
   updateDailyAttemptDisplayName,
   updateDailyAttemptProgress,
@@ -36,20 +37,30 @@ export function createCurrentDailyHandlers({
         }
         const definition = getCurrentDailyChallenge(date);
         const participantIdParam = url.searchParams.get("participantId");
+        const view = url.searchParams.get("view");
 
         let rankedAttempt = null;
         if (participantIdParam) {
           const participantId = validateDailyParticipantId(participantIdParam);
-          rankedAttempt = await fetchRankedDailyAttemptByParticipant(context.env.DB, definition.id, participantId);
+          rankedAttempt = await fetchRankedDailyAttemptByParticipant(context.env.DB, definition.id, participantId, { includeResult: false });
         }
-        const completedRankedAttempts = await listCompletedRankedDailyAttempts(context.env.DB, definition.id);
-        const rankedParticipantsCount = await countRankedDailyParticipants(context.env.DB, definition.id);
+
+        const challenge = buildDailyChallengeSummary(definition, rankedAttempt);
+        if (view === "status") {
+          return json({ ok: true, challenge: { id: challenge.id, date: challenge.date, rankedAttempt: challenge.rankedAttempt } });
+        }
+        if (view === "draft") return json({ ok: true, challenge });
+
+        const [completedRankedAttempts, rankedParticipantsCount] = await Promise.all([
+          listCompletedRankedDailyAttempts(context.env.DB, definition.id),
+          countRankedDailyParticipants(context.env.DB, definition.id),
+        ]);
         const leaderboardPreview = buildDailyResultsLeaderboard(completedRankedAttempts);
 
         return json({
           ok: true,
           challenge: {
-            ...buildDailyChallengeSummary(definition, rankedAttempt),
+            ...challenge,
             rankedParticipantsCount,
             leaderboardStats: {
               totalCompletedPlayers: leaderboardPreview.totalCompletedPlayers,
@@ -312,7 +323,9 @@ export function createSimulateDailyHandlers({
         }
 
         if (!attemptState.attempt.simulationComplete) {
-          const result = buildDailySimulationResult(definition, attemptState.selections);
+          const useDraftOrder = attemptState.attempt.attemptMode !== "ranked" ||
+            await rankedDailyUsesDraftOrder(context.env.DB, definition.id);
+          const result = buildDailySimulationResult(definition, attemptState.selections, { useDraftOrder });
           await saveDailyAttemptResult(context.env.DB, attemptState.attempt.id, result, isoTimestamp(), payload.displayName);
         }
 

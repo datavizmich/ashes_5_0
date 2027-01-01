@@ -160,11 +160,11 @@ export async function fetchDailyAttemptById(db, attemptId) {
   return buildDailyAttemptRecord(row);
 }
 
-export async function fetchRankedDailyAttemptByParticipant(db, challengeId, participantId) {
+export async function fetchRankedDailyAttemptByParticipant(db, challengeId, participantId, { includeResult = true } = {}) {
   const row = await db
     .prepare(
       `SELECT id, challenge_id, participant_id, attempt_mode, submission_key, display_name, current_roll_number,
-              draft_complete, simulation_complete, hidden_from_public, hidden_reason, result_json,
+              draft_complete, simulation_complete, hidden_from_public, hidden_reason, ${includeResult ? "result_json" : "NULL AS result_json"},
               created_at, updated_at, completed_at, hidden_at
        FROM daily_attempts
        WHERE challenge_id = ?1 AND participant_id = ?2 AND attempt_mode = 'ranked'`,
@@ -287,6 +287,19 @@ export async function saveDailyAttemptResult(db, attemptId, result, updatedAt, d
     )
     .bind(attemptId, JSON.stringify(result), updatedAt, displayName)
     .run();
+}
+
+export async function rankedDailyUsesDraftOrder(db, challengeId) {
+  // Old results did not record a batting-order policy. Keep the same rules for
+  // everyone on a daily that was already ranked when the order changed.
+  const row = await db.prepare(`
+    SELECT CASE WHEN json_valid(result_json)
+      THEN json_extract(result_json, '$.draftBattingOrder') END AS draft_order
+    FROM daily_attempts
+    WHERE challenge_id = ?1 AND attempt_mode = 'ranked' AND draft_complete = 1 AND simulation_complete = 1
+    LIMIT 1
+  `).bind(challengeId).first();
+  return !row || row.draft_order === 1;
 }
 
 export async function listCompletedRankedDailyAttempts(db, challengeId) {

@@ -1,3 +1,6 @@
+import { deviceCategory, trackEvent } from "./ui/analytics.js";
+import { initFeedback } from "./ui/feedback.js";
+import { initSiteNav } from "./ui/site-nav.js";
 import { loadOrCreateDailyParticipantId } from "./shared/participant.js";
 import { initRetention } from "./ui/retention.js?v=cricket-quiz";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
@@ -9,7 +12,7 @@ import {
 } from "./shared/public-pages.js";
 import { playableModeDef } from "./shared/modes.js";
 import { HOME_COPY } from "./shared/homepage.js?v=20261129-records-2";
-import { initDailyHub } from "./ui/daily-hub.js?v=20261129-records-2";
+import { initDailyHub } from "./ui/daily-hub.js?v=progress";
 import { nextDailyResetText } from "./shared/daily-progress.js?v=20261129-records-2";
 import { buildDailyShareRecap, dailyShareOutcome, formatDailyShare } from "./shared/daily-share.js?v=daily-recap";
 import { recordDailyCompletion } from "./shared/daily-history.js";
@@ -148,12 +151,11 @@ const ACHIEVEMENT_DEFS = {
 };
 
 const els = {};
+let renderSiteNav = () => {};
 
 function bindElements() {
   const selectors = {
     siteNav: "[data-site-nav]",
-    navToggle: "[data-nav-toggle]",
-    navLinks: "[data-nav-links]",
     homePrimaryCta: "[data-home-primary-cta]",
     homeSecondaryCta: "[data-home-secondary-cta]",
     homePreviewCard: "[data-home-preview-card]",
@@ -273,7 +275,7 @@ function bindElements() {
     dailyNext: "[data-daily-next]",
     dailyPersonal: "[data-daily-personal]",
     dailyScorecard: "[data-daily-scorecard]",
-    dailyScorecardBody: "[data-daily-scorecard-body]",
+    dailyScorecardBody: "[data-daily-scorecard] [data-match-scorecard-body]",
     dailyFriendComparison: "[data-daily-friend-comparison]",
     copyDailyRecap: "[data-copy-daily-recap]",
     resultTable: "[data-result-table]",
@@ -288,13 +290,6 @@ function bindElements() {
     downloadShare: "[data-download-share]",
     shareStatus: "[data-share-status]",
     resetBuilder: "[data-reset-builder]",
-    feedbackToggle: "[data-feedback-toggle]",
-    feedbackPanel: "[data-feedback-panel]",
-    feedbackForm: "[data-feedback-form]",
-    feedbackMessage: "[data-feedback-message]",
-    feedbackHoneypot: "[data-feedback-honeypot]",
-    feedbackStatus: "[data-feedback-status]",
-    feedbackSubmit: "[data-feedback-submit]",
     liveRegion: "[data-live-region]",
   };
 
@@ -311,8 +306,6 @@ function bindElements() {
   for (const [key, selector] of Object.entries(optionalSelectors)) {
     els[key] = document.querySelector(selector);
   }
-
-  els.navLinkNodes = [...document.querySelectorAll("[data-nav-link]")];
 
   const optionalKeys = new Set(Object.keys(optionalSelectors));
 
@@ -834,36 +827,6 @@ function staticHomePageActive() {
   return STATIC_HOME_PAGE_KEYS.has(currentPublicPageKey());
 }
 
-function mobileBuilderViewport() {
-  return window.matchMedia("(max-width: 760px)").matches;
-}
-
-function activeNavKey(pageKey) {
-  if (pageKey === "about") return "about";
-  if (pageKey === "howToPlay") return "howToPlay";
-  if (pageKey === "leaderboard" || pageKey === "worldCupLeaderboard") return "leaderboard";
-  if (pageKey === "daily") return "daily";
-  if (pageKey === "worldCupDaily") return "worldCupDaily";
-  if (pageKey === "home") return window.location.hash === "#draft-modes" ? "draft" : "home";
-  if (pageKey === "worldCup" || pageKey === "ashes" || pageKey === "challenge") return "draft";
-  return "";
-}
-
-function closeSiteNav() {
-  if (!els.siteNav || !els.navToggle || !els.navLinks) return;
-  els.siteNav.dataset.open = "false";
-  els.navToggle.setAttribute("aria-expanded", "false");
-}
-
-function toggleSiteNav(forceOpen) {
-  if (!els.siteNav || !els.navToggle || !els.navLinks) return;
-  const nextOpen = typeof forceOpen === "boolean"
-    ? forceOpen
-    : els.siteNav.dataset.open !== "true";
-  els.siteNav.dataset.open = nextOpen ? "true" : "false";
-  els.navToggle.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-}
-
 function currentSiteOrigin() {
   if (window.location.origin?.startsWith("http")) {
     return window.location.origin;
@@ -995,34 +958,6 @@ function baseChallengeAnalyticsProps(overrides = {}) {
   );
 }
 
-function trackEvent(name, props = {}) {
-  const record = {
-    name,
-    props,
-    timestamp: Date.now(),
-  };
-
-  const eventLog = window.__ashesAnalyticsLog ?? [];
-  eventLog.push(record);
-  window.__ashesAnalyticsLog = eventLog.slice(-200);
-
-  const counts = window.__ashesAnalyticsCounts ?? {};
-  counts[name] = (counts[name] ?? 0) + 1;
-  window.__ashesAnalyticsCounts = counts;
-
-  window.dispatchEvent(new CustomEvent("ashes-analytics", { detail: record }));
-
-  if (typeof window.plausible === "function") {
-    window.plausible(name, { props });
-  }
-
-  if (typeof window.gtag === "function") {
-    window.gtag("event", name, props);
-  } else if (Array.isArray(window.dataLayer)) {
-    window.dataLayer.push({ event: name, ...props });
-  }
-}
-
 function trackChallengeEvent(name, overrides = {}) {
   trackEvent(name, baseChallengeAnalyticsProps(overrides));
 }
@@ -1053,12 +988,6 @@ function baseDailyAnalyticsProps(overrides = {}) {
 
 function trackDailyEvent(name, overrides = {}) {
   trackEvent(name, baseDailyAnalyticsProps(overrides));
-}
-
-function deviceCategory() {
-  if (window.matchMedia("(max-width: 760px)").matches) return "mobile";
-  if (window.matchMedia("(max-width: 1040px)").matches) return "tablet";
-  return "desktop";
 }
 
 function analyticsModeValue() {
@@ -1939,7 +1868,7 @@ async function loadDailySummary({ force = false, competition = currentDailyCompe
   STATE.daily.competition = targetCompetition;
   renderAll();
   try {
-    const params = new URLSearchParams({participantId: STATE.daily.participantId});
+    const params = new URLSearchParams({ view: "draft", participantId: STATE.daily.participantId });
     if (STATE.daily.comparison?.date) params.set("date", STATE.daily.comparison.date);
     const payload = await getJsonRequest(`${dailyApiBasePath(targetCompetition)}/current?${params}`);
     return applyDailySummaryPayload(payload.challenge);
@@ -3529,7 +3458,7 @@ function buildWorldCupTournament() {
   fixtures.forEach(([firstTeam, secondTeam], index) => {
     const match = simulateLimitedOversMatch(firstTeam.lineup, secondTeam.lineup, {
       pitch: index % 2 === 0 ? "balanced" : "flat",
-    });
+    }, { userDrafted: firstTeam.id === "your", oppositionDrafted: secondTeam.id === "your" });
     updateStandings(firstTeam, secondTeam, match);
 
     if (firstTeam.id === "your" || secondTeam.id === "your") {
@@ -3695,29 +3624,6 @@ function setAchievementDetail(name, pinned = false) {
 function clearAchievementDetail() {
   if (STATE.achievementPinned) return;
   setAchievementDetail(null, false);
-}
-
-function setFeedbackStatus(message, kind = "idle") {
-  if (!els.feedbackStatus) return;
-  els.feedbackStatus.textContent = message;
-  els.feedbackStatus.dataset.kind = kind;
-}
-
-function toggleFeedbackPanel(forceOpen) {
-  if (!els.feedbackPanel || !els.feedbackToggle) return;
-  const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : els.feedbackPanel.hidden;
-  els.feedbackPanel.hidden = !shouldOpen;
-  els.feedbackToggle.setAttribute("aria-expanded", String(shouldOpen));
-  els.feedbackToggle.textContent = shouldOpen ? "Hide feedback" : "Feedback";
-  if (shouldOpen) {
-    els.feedbackMessage?.focus();
-  } else {
-    setFeedbackStatus("");
-  }
-}
-
-function closeFeedbackPanel() {
-  toggleFeedbackPanel(false);
 }
 
 function renderDraftMeter() {
@@ -4150,30 +4056,6 @@ function renderView() {
   els.seriesView.hidden = STATE.view !== "series" || Boolean(matchPlayback);
   if (els.matchPlayback) els.matchPlayback.hidden = !matchPlayback;
   document.body.dataset.view = STATE.view;
-}
-
-function renderSiteNav() {
-  if (!els.siteNav || !els.navLinkNodes) return;
-  const pageKey = currentPublicPageKey();
-  const currentKey = activeNavKey(pageKey);
-  const currentType = pageKey === "home" && currentKey === "draft" ? "location" : "page";
-  els.siteNav.hidden = false;
-
-  for (const link of els.navLinkNodes) {
-    const key = link.dataset.navLink ?? "";
-    if (key === "leaderboard") {
-      link.href = leaderboardPathForCompetition(STATE.competition);
-    }
-    if (key === currentKey) {
-      link.setAttribute("aria-current", currentType);
-    } else {
-      link.removeAttribute("aria-current");
-    }
-  }
-
-  if (!mobileBuilderViewport()) {
-    closeSiteNav();
-  }
 }
 
 function dailyDraftHelpHtml() {
@@ -4930,10 +4812,6 @@ function renderSeriesFeed() {
       const worm = matchWormFor(match);
       const chart = worm ? completedWormMarkup(worm, index) : "";
       const archived = !daily && index < visible.length - 1;
-      if (daily) {
-        els.dailyScorecard.hidden = Boolean(match.snapshotOnly);
-        if (!match.snapshotOnly) els.dailyScorecardBody.innerHTML = matchScorecardHtml(match, homeLabel, awayLabel);
-      }
       const card = `
         <article class="match-card ${resultClass}">
           <div class="match-meta">${escapeHtml(metaLabel)}</div>
@@ -4975,9 +4853,9 @@ function renderSeriesFeed() {
             </div>
           </div>
           ${!dailyChallengeActive() && !match.snapshotOnly ? `
-            <details class="scorecard-toggle">
+            <details class="scorecard-toggle" data-match-scorecard="${index}">
               <summary>Full scorecard</summary>
-              <div class="scorecard-stack">${matchScorecardHtml(match, homeLabel, awayLabel)}</div>
+              <div class="scorecard-stack" data-match-scorecard-body></div>
             </details>` : ""}
         </article>
       `;
@@ -4986,10 +4864,19 @@ function renderSeriesFeed() {
     .join("");
 }
 
-function matchScorecardHtml(match, homeLabel, awayLabel) {
+function renderOpenedScorecard({ target: details }) {
+  if (!(details instanceof HTMLDetailsElement) || !details.open || details.hidden || !details.hasAttribute("data-match-scorecard")) return;
+  const index = Number(details.dataset.matchScorecard);
+  const match = STATE.series?.matches[index];
+  if (!match || index >= STATE.series.revealed || match.snapshotOnly) return;
+
+  const body = details.querySelector("[data-match-scorecard-body]");
+  if (!body || body.hasChildNodes()) return;
+  const homeLabel = match.homeTeam?.label ?? currentSeriesUserLabel();
+  const awayLabel = match.awayTeam?.label ?? currentSeriesOppositionLabel();
   const limitedOvers = match.format === "limited-overs";
   const { user1, star1, user2, star2 } = match.inningsData;
-  return [
+  body.innerHTML = [
     renderDetailedInnings(match, user1, `${homeLabel} ${limitedOvers ? "innings" : "1st innings"}`),
     renderDetailedInnings(match, star1, `${awayLabel} ${limitedOvers ? "innings" : "1st innings"}`),
     ...(limitedOvers ? [] : [
@@ -5187,10 +5074,18 @@ function renderSeriesReveal() {
   `;
 }
 
+let dailyScorecardMatch = null;
+
 function renderSeries() {
   renderSeriesSummary();
   renderSeriesPanels();
-  els.dailyScorecard.hidden = true;
+  const dailyMatch = dailyChallengeActive() && STATE.series?.revealed ? STATE.series.matches[0] : null;
+  if (dailyScorecardMatch !== dailyMatch) {
+    dailyScorecardMatch = dailyMatch;
+    els.dailyScorecard.open = false;
+    els.dailyScorecardBody.replaceChildren();
+  }
+  els.dailyScorecard.hidden = !dailyMatch || Boolean(dailyMatch.snapshotOnly);
   renderDailyComparison();
   renderSeriesFeed();
   renderSeriesTable();
@@ -5583,9 +5478,9 @@ function teamBattingRanking(lineup, teamEdge = 0, noiseScale = 18) {
     .sort((a, b) => b.value - a.value);
 }
 
-function buildMatchPlan(lineup) {
+function buildMatchPlan(lineup, drafted = false) {
   return {
-    battingOrder: teamBattingRanking(lineup, 0, 7).map((item) => item.player),
+    battingOrder: drafted ? lineup : teamBattingRanking(lineup, 0, 7).map((item) => item.player),
     bowlingRanks: teamBowlingRanking(lineup, 0, 8),
   };
 }
@@ -6026,9 +5921,9 @@ function testMatchBallBudget(conditions = {}) {
   return 2700 + pitchAdjustment;
 }
 
-function simulateTestMatch(userLineup, starLineup, conditions = {}) {
-  const userPlan = buildMatchPlan(userLineup);
-  const starPlan = buildMatchPlan(starLineup);
+function simulateTestMatch(userLineup, starLineup, conditions = {}, { oppositionDrafted = false } = {}) {
+  const userPlan = buildMatchPlan(userLineup, true);
+  const starPlan = buildMatchPlan(starLineup, oppositionDrafted);
   let remainingMatchBalls = testMatchBallBudget(conditions);
   const user1 = buildBattingScorecard(userLineup, starLineup, 1, conditions, null, 0, {
     battingOrder: userPlan.battingOrder,
@@ -6129,9 +6024,9 @@ function simulateTestMatch(userLineup, starLineup, conditions = {}) {
   };
 }
 
-function simulateLimitedOversMatch(userLineup, starLineup, conditions = {}) {
-  const userPlan = buildMatchPlan(userLineup);
-  const starPlan = buildMatchPlan(starLineup);
+function simulateLimitedOversMatch(userLineup, starLineup, conditions = {}, { userDrafted = true, oppositionDrafted = false } = {}) {
+  const userPlan = buildMatchPlan(userLineup, userDrafted);
+  const starPlan = buildMatchPlan(starLineup, oppositionDrafted);
   const user1 = buildLimitedOversBattingScorecard(userLineup, starLineup, 1, conditions, null, 50, {
     battingOrder: userPlan.battingOrder,
   });
@@ -6199,9 +6094,10 @@ function buildSeries() {
           : "balanced",
     };
 
+    const options = { oppositionDrafted: challengeLineupLoaded() };
     const match = format === "limited-overs"
-      ? simulateLimitedOversMatch(userLine, starLine, conditions)
-      : simulateTestMatch(userLine, starLine, conditions);
+      ? simulateLimitedOversMatch(userLine, starLine, conditions, options)
+      : simulateTestMatch(userLine, starLine, conditions, options);
 
     const outcome = match.result;
 
@@ -6616,15 +6512,10 @@ function wireControls() {
     });
   };
 
-  els.navToggle.addEventListener("click", () => {
-    toggleSiteNav();
-  });
-  els.navLinkNodes.forEach((link) => {
-    link.addEventListener("click", () => {
-      closeSiteNav();
-    });
-  });
-  window.addEventListener("hashchange", renderSiteNav);
+  renderSiteNav = initSiteNav(els.siteNav, () => ({
+    pageKey: currentPublicPageKey(),
+    leaderboardHref: leaderboardPathForCompetition(STATE.competition),
+  }));
   // Daily card click tracking is owned by initDailyHub().
 
   els.playGame.addEventListener("click", () => {
@@ -6665,6 +6556,7 @@ function wireControls() {
   els.challengeBack.addEventListener("click", startChallengeBack);
   els.seriesNext.addEventListener("click", playNextSeriesMatch);
   els.seriesAll.addEventListener("click", revealAllSeriesMatches);
+  els.seriesView.addEventListener("toggle", renderOpenedScorecard, true);
   els.seriesFeed.addEventListener("click", (event) => {
     const replay = event.target.closest("[data-worm-replay]");
     if (replay) replaySeriesMatch(replay);
@@ -6757,11 +6649,6 @@ function wireControls() {
     if (event.persisted) {
       finishMatchPlayback();
       loadDailyShareDetails();
-    }
-  });
-  window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeSiteNav();
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -6897,67 +6784,7 @@ function wireControls() {
   });
   els.resetBuilder.addEventListener("click", resetBuilder);
 
-  els.feedbackToggle.addEventListener("click", () => {
-    toggleFeedbackPanel();
-  });
-
-  els.feedbackForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
-    const message = els.feedbackMessage.value.trim();
-    const trap = els.feedbackHoneypot.value.trim();
-
-    if (trap) {
-      setFeedbackStatus("Thanks for the feedback.", "success");
-      els.feedbackForm.reset();
-      toggleFeedbackPanel(false);
-      return;
-    }
-
-    if (message.length < 5) {
-      setFeedbackStatus("Please enter a longer message.", "error");
-      return;
-    }
-
-    els.feedbackSubmit.disabled = true;
-    setFeedbackStatus("Sending...", "pending");
-
-    try {
-      const response = await fetch("/api/feedback", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message,
-          pageUrl: canonicalUrlForCurrentPage(),
-          mode: STATE.mode,
-        }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.ok) {
-        throw new Error(payload.error || "Could not send feedback.");
-      }
-
-      setFeedbackStatus("Thanks. Your message has been sent.", "success");
-      els.feedbackForm.reset();
-      els.feedbackHoneypot.value = "";
-      window.setTimeout(() => {
-        if (els.feedbackStatus?.dataset.kind === "success") {
-          closeFeedbackPanel();
-        }
-      }, 1400);
-    } catch (error) {
-      console.error("Feedback submission failed:", error);
-      setFeedbackStatus(
-        error instanceof Error ? error.message : "Could not send feedback.",
-        "error",
-      );
-    } finally {
-      els.feedbackSubmit.disabled = false;
-    }
-  });
+  initFeedback(() => ({ pageUrl: canonicalUrlForCurrentPage(), mode: STATE.mode }));
 
   if (!STATE.achievementHelpBound) {
     STATE.achievementHelpBound = true;
@@ -7539,7 +7366,7 @@ async function createSeriesShareFile(series, shareContext) {
   ctx.fillText("Play at ashes-5-0.co.uk", 80, height - 82);
 
   ctx.fillStyle = palette.muted;
-  fitCanvasText(ctx, "ashes-5-0.co.uk", 300, 18, 13, 600, "Roboto Mono");
+  fitCanvasText(ctx, "ashes-5-0.co.uk", 300, 18, 13, 600, "monospace");
   ctx.fillText("ashes-5-0.co.uk", 80, height - 52);
 
   const blob = await new Promise((resolve, reject) => {
@@ -7648,7 +7475,7 @@ async function createChallengeResultShareFile(result) {
   ctx.fillText(score, width / 2 - scoreWidth / 2, 455);
 
   ctx.fillStyle = "rgba(248,248,248,0.76)";
-  fitCanvasText(ctx, "Five-Test series score", 260, 18, 12, 600, "Roboto Mono");
+  fitCanvasText(ctx, "Five-Test series score", 260, 18, 12, 600, "monospace");
   const labelWidth = ctx.measureText("Five-Test series score").width;
   ctx.fillText("Five-Test series score", width / 2 - labelWidth / 2, 486);
 
@@ -7674,7 +7501,7 @@ async function createChallengeResultShareFile(result) {
     ctx.fillText(match.summary, x + 18, y + 72);
 
     ctx.fillStyle = "rgba(248,248,248,0.72)";
-    fitCanvasText(ctx, match.venue, 184, 13, 10, 600, "Roboto Mono");
+    fitCanvasText(ctx, match.venue, 184, 13, 10, 600, "monospace");
     ctx.fillText(match.venue, x + 18, y + 98);
   });
 
@@ -7696,7 +7523,7 @@ async function createChallengeResultShareFile(result) {
   ctx.fillText(playerOfSeries, 104, 852);
 
   ctx.fillStyle = "#5f5d56";
-  fitCanvasText(ctx, "ashes-5-0.co.uk", 260, 18, 12, 600, "Roboto Mono");
+  fitCanvasText(ctx, "ashes-5-0.co.uk", 260, 18, 12, 600, "monospace");
   ctx.fillText("ashes-5-0.co.uk", 104, 884);
 
   const blob = await new Promise((resolve, reject) => {
@@ -8223,14 +8050,6 @@ function init() {
   if (currentPageKey === "home") {
     initDailyHub({ root: els.homeView, participantId: STATE.daily.participantId, track: trackStandardEvent });
     initRetention({ root: els.homeView, participantId: STATE.daily.participantId, track: trackEvent });
-  } else if (["ashes", "worldCup"].includes(currentPageKey ?? "")) {
-    const summaryCompetition = currentPageKey === "worldCup" ? "worldcup" : "ashes";
-    const onDailyRoute = routeType === "daily" || currentPageKey === "daily" || routeType === "world-cup-daily" || currentPageKey === "worldCupDaily";
-    if (!onDailyRoute) {
-      void loadDailySummary({ competition: summaryCompetition }).catch((error) => {
-        console.error("Daily summary preload failed:", error);
-      });
-    }
   }
   document.body.classList.add("app-ready");
 }

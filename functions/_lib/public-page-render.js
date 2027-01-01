@@ -1,3 +1,4 @@
+import { ASHES_SQUADS } from "../../site/data/ashes-squads.js";
 import { CANONICAL_SITE_ORIGIN } from "../../site/shared/site-config.js";
 import { PUBLIC_PAGE_DEFS, canonicalUrlForPageKey } from "../../site/shared/public-pages.js";
 import {
@@ -252,10 +253,20 @@ function applyWorldCupLeaderboardLanding(html) {
   return nextHtml;
 }
 
+const ASHES_LANDING_STATS = {
+  statOneLabel: "Ashes squads",
+  statOneValue: ASHES_SQUADS.length,
+  statTwoLabel: "Total players",
+  statTwoValue: ASHES_SQUADS.reduce((total, squad) => total + squad.players.length, 0),
+  statThreeLabel: "Series format",
+  statThreeValue: "5 Tests",
+};
+
 function applyHowToPlayLanding(html) {
   return applyHomeLanding(html, {
     eyebrow: "How to Play",
     title: "How to play Ashes 5-0",
+    previewCard: ASHES_LANDING_STATS,
     tagline: "Historic squads. Clear mode rules. One player at a time.",
     lede:
       "Learn the drafting rules, the difference between Classic and Memory, how the Daily Challenge works, and how World Cup mode changes the format.",
@@ -302,6 +313,7 @@ function applyHowToPlayLanding(html) {
 function applyAboutLanding(html) {
   const nextHtml = applyHomeLanding(html, {
     eyebrow: "About Ashes 5-0",
+    previewCard: ASHES_LANDING_STATS,
     title: "The historic cricket XI game",
     tagline: "Build a side from real squads and see how it performs.",
     lede:
@@ -353,6 +365,7 @@ function applyFeedbackLanding(html) {
   return applyHomeLanding(html, {
     eyebrow: "Feedback",
     title: "Report a bug or suggest an improvement",
+    previewCard: ASHES_LANDING_STATS,
     tagline: "Ratings, copy, UX, and data corrections are all useful.",
     lede:
       "Use the feedback form in the footer to send bugs, improvement ideas, or rating corrections. Include the page, mode, and what you expected to happen where possible.",
@@ -636,6 +649,9 @@ export async function renderPublicPage(context, pageKey) {
   }
 
   const canonical = canonicalUrlForPageKey(pageKey);
+  const params = new URL(context.request.url).searchParams;
+  const hasLegacyGame = ["c", "challenge", "r"].some(key => params.has(key));
+  const lightweight = !hasLegacyGame && ["home", "howToPlay", "about", "feedback"].includes(pageKey);
   const structuredData = pageKey === "home"
     ? websiteStructuredData()
     : breadcrumbStructuredData(
@@ -661,8 +677,12 @@ export async function renderPublicPage(context, pageKey) {
     ogTitle: page.title,
     ogDescription: page.description,
     robots: "index, follow",
-    bootstrap: pageBootstrap(pageKey),
+    bootstrap: lightweight ? null : pageBootstrap(pageKey),
+    entryScriptPath: lightweight ? "/ui/public-page.js?v=1" : undefined,
     structuredData,
-    htmlTransform: pageHtmlTransform(pageKey),
+    htmlTransform(html) {
+      const rendered = pageHtmlTransform(pageKey)(html);
+      return lightweight ? setElementHidden(rendered, "data-home-trust", true) : rendered;
+    },
   });
 }
