@@ -116,7 +116,7 @@ test('the homepage record loads independently of slow cards and overlapping refr
   const context = vm.createContext({
     DAILY_GAMES, dailyCardState, dailyHistoryStats, nextDailyResetText, recentDailyDays, recentDailyRecordText,
     readDailyHistory: () => history, recordDailyCompletion() {},
-    AbortController, Date,
+    AbortController, URLSearchParams, Date,
     setTimeout: () => 0, clearTimeout() {}, setInterval() {},
     window: {addEventListener(name, callback) { events.set(name, callback); }},
     document: {visibilityState: 'visible', addEventListener() {}},
@@ -159,7 +159,7 @@ test('a stuck record request leaves a useful fallback instead of permanent loadi
   const timers = [];
   const context = vm.createContext({
     DAILY_GAMES, dailyCardState, dailyHistoryStats, nextDailyResetText, recentDailyDays, recentDailyRecordText,
-    readDailyHistory: () => ({ashes: [], worldcup: []}), recordDailyCompletion() {}, AbortController, Date,
+    readDailyHistory: () => ({ashes: [], worldcup: []}), recordDailyCompletion() {}, AbortController, URLSearchParams, Date,
     setTimeout(callback) { timers.push(callback); return callback; }, clearTimeout() {}, setInterval() {},
     window: {addEventListener() {}}, document: {visibilityState: 'visible', addEventListener() {}},
     fetch(url) {

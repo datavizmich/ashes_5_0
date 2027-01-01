@@ -85,7 +85,7 @@ test("ODI group games with the opposition batting first keep their original orde
   }, { inningsOrder: ["star1", "user1"] }));
   assert.deepEqual(worm.innings.map(({ side }) => side), [1, 0]);
   assert.equal(worm.chase.targetRuns, 185);
-  assert.equal(wormMatchStatus(worm, { index: 1, ball: 282, wickets: 5, runs: 162 }), "23 runs needed from 18 balls");
+  assert.equal(wormMatchStatus(worm, { index: 1, ball: 282, wickets: 5, runs: 162 }), "Your XI need 23 runs from 18 balls");
 });
 
 test("Test aggregate paths carry each total forward and hold it while the other side bats", () => {
@@ -104,7 +104,7 @@ test("Test aggregate paths carry each total forward and hold it while the other 
   const plan = planWormPlayback(worm);
   assert.equal(wormMatchStatus(worm, wormPlaybackFrame(plan, plan[1].end)), "Your XI lead by 70 runs");
   assert.equal(wormMatchStatus(worm, wormPlaybackFrame(plan, plan[2].end)), "Declared · Target 311");
-  assert.equal(wormMatchStatus(worm, { index: 3, ball: 500, wickets: 8, runs: 287 }), "24 runs needed · 2 wickets left");
+  assert.equal(wormMatchStatus(worm, { index: 3, ball: 500, wickets: 8, runs: 287 }), "Opposition XI need 24 runs · 2 wickets left");
   assertConsistent(worm);
 });
 
@@ -158,6 +158,52 @@ test("replay is deterministic and batter scorecard aggregates anchor runs and wi
   assert.deepEqual(worm.innings[0].points[40], { ball: 40, runs: 36, wickets: 1 });
   assert.equal(formatWormOvers(299), "49.5");
   assert.equal(buildMatchWorm({ snapshotOnly: true }), null);
+});
+
+test("ODI reconstruction slows after wickets and accelerates late with wickets in hand", () => {
+  let newBatter = 0;
+  let settledBatter = 0;
+  let middleOvers = 0;
+  let lateOvers = 0;
+  for (let total = 260; total < 300; total += 1) {
+    const worm = buildMatchWorm(match("limited-overs", {
+      user1: innings(total, 1, 300, {
+        batters: [{ runs: 32, balls: 40, out: true }, { runs: total - 32, balls: 260, out: false }],
+      }),
+    }));
+    const { points } = worm.innings[0];
+    newBatter += points[50].runs - points[40].runs;
+    settledBatter += points[82].runs - points[72].runs;
+    middleOvers += points[180].runs - points[120].runs;
+    lateOvers += points[300].runs - points[240].runs;
+    assertConsistent(worm);
+  }
+  assert.ok(newBatter < settledBatter * 0.75);
+  assert.ok(lateOvers > middleOvers * 1.5);
+});
+
+test("estimated late wickets move within their checkpoints without moving the final wicket", () => {
+  const wicketBalls = new Set();
+  for (let total = 270; total < 290; total += 1) {
+    const worm = buildMatchWorm(match("limited-overs", {
+      user1: innings(total, 2, 300, {
+        batters: [
+          { runs: 195, balls: 240, out: true },
+          { runs: 20, balls: 24, out: true },
+          { runs: total - 215, balls: 36, out: false },
+        ],
+      }),
+      star1: innings(180, 10, 240),
+    }));
+    const [first, second] = worm.markers;
+    assert.ok(Math.abs(first.ball - 240) <= 12);
+    assert.ok(Math.abs(second.ball - 264) <= 12);
+    assert.ok(first.ball < second.ball);
+    assert.equal(worm.markers.at(-1).ball, 240);
+    wicketBalls.add(first.ball);
+    assertConsistent(worm);
+  }
+  assert.ok(wicketBalls.size > 3);
 });
 
 test("playback uses a fixed match budget, pauses, and lingers on a close final innings", () => {

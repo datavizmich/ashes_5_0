@@ -34,15 +34,9 @@
     />
     <meta name="twitter:url" content="https://ashes-5-0.co.uk/" />
     <meta name="twitter:image" content="https://ashes-5-0.co.uk/social/daily-cricket.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@400;500;600;700&family=Roboto+Mono:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/styles.css?v=match-worm" />
-    <link rel="stylesheet" href="/retention.css?v=question-results" />
-    <script type="module" src="/app.js?v=match-worm"></script>
+    <link rel="stylesheet" href="/styles.css?v=local-fonts" />
+    <link rel="stylesheet" href="/retention.css?v=local-fonts" />
+    <script type="module" src="/app.js?v=speed"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -279,30 +273,22 @@
           <button class="ghost" data-back-home type="button">Home</button>
         </header>
 
-        <section class="panel game-meta">
-          <div class="meta-badges">
-            <span data-game-squad-count>Historic squads</span>
-            <span data-game-player-count>Player pool ready</span>
-            <span data-game-mode>Classic</span>
-          </div>
-        </section>
-
-        <header class="hero hero-game">
+        <header class="draft-header">
           <div>
             <p class="eyebrow" data-game-eyebrow>XI builder</p>
-            <h2 class="hero-title" data-game-title>Roll a squad. Choose one player. Place them in the XI.</h2>
+            <h2 class="hero-title" data-game-title>Build Your Ashes XI</h2>
           </div>
-          <div class="hero-card">
-            <div class="stat">
-              <span>Current squad</span>
-              <strong data-current-squad>Roll a squad</strong>
-            </div>
-            <div class="stat">
-              <span>XI status</span>
-              <strong data-lineup-status>Awaiting first pick</strong>
-            </div>
+          <div class="draft-header-side">
+            <span data-game-squad-count></span>
+            <div class="daily-name-inline" data-daily-name-inline hidden></div>
           </div>
         </header>
+
+        <div class="draft-progress" data-draft-progress hidden>
+          <strong data-lineup-status></strong>
+          <span class="draft-steps" data-draft-steps aria-hidden="true"></span>
+        </div>
+        <div class="draft-loading" data-draft-loading hidden><p role="status">Loading today’s XI…</p></div>
 
         <section class="panel challenge-panel" data-challenge-panel hidden>
           <div class="panel-header">
@@ -347,13 +333,9 @@
           <p class="share-status" data-challenge-status aria-live="polite"></p>
         </section>
 
-        <section class="controls">
-          <div class="daily-name-inline" data-daily-name-inline hidden></div>
+        <section class="controls draft-actions">
           <button class="primary roll-action" data-roll-squad type="button">Roll squad</button>
           <button class="secondary" data-start-series type="button" hidden>Simulate the series</button>
-          <a class="secondary button-link" data-daily-route-switch href="/world-cup/daily" hidden>
-            Try the World Cup daily
-          </a>
         </section>
 
         <div class="daily-load-error" data-daily-load-error hidden role="status">
@@ -362,8 +344,9 @@
           <a class="secondary button-link" data-daily-error-today href="/daily">Play today’s challenge</a>
         </div>
 
-        <section class="content">
+        <section class="content" data-draft-content>
           <section class="panel roster-panel">
+            <div class="draft-needed" data-draft-needed></div>
             <div class="panel-header">
               <div>
                 <p class="panel-kicker" data-roster-kicker>Squad pool</p>
@@ -372,18 +355,17 @@
               <p class="panel-subtitle" data-roster-summary>Roll a squad to see the players.</p>
             </div>
             <div class="roster-grid" data-roster-grid></div>
+            <div class="draft-confirm" data-draft-confirm hidden></div>
           </section>
 
-          <section class="panel board-panel">
+          <details class="panel board-panel" data-board-panel open>
+            <summary class="xi-summary" data-xi-summary>Your XI</summary>
             <div class="panel-header">
-              <div>
-                <p class="panel-kicker">XI board</p>
-                <h2 data-board-title>Your Test side</h2>
-              </div>
-              <div class="panel-subtitle panel-subtitle-rich" data-board-copy>Click a player first, then click a valid slot.</div>
+              <h2 data-board-title>Your Test side</h2>
+              <div class="panel-subtitle panel-subtitle-rich" data-board-copy></div>
             </div>
             <div class="board" data-board></div>
-          </section>
+          </details>
         </section>
 
         <section class="panel draft-meter" data-draft-meter>
@@ -430,6 +412,7 @@
           <div>
             <p class="eyebrow" data-series-eyebrow>Series</p>
             <h2 class="hero-title" data-series-title>Your XI takes on an all-star XI.</h2>
+            <time class="series-date" data-series-date hidden></time>
           </div>
           <div class="hero-card">
             <div class="stat">
@@ -458,7 +441,7 @@
         </section>
 
         <section class="season-layout">
-          <article class="panel">
+          <article class="panel result-feed-panel">
             <div class="panel-header">
               <div>
                 <p class="panel-kicker" data-series-feed-kicker>Live feed</p>
@@ -468,29 +451,49 @@
             <div class="feed" data-series-feed></div>
           </article>
 
-          <article class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="panel-kicker" data-series-table-kicker>Series table</p>
-                <h2 data-series-table-title>Final tally</h2>
-              </div>
-            </div>
-            <div class="table-wrap" data-series-table-wrap>
-              <div class="placeholder">The series table will appear here.</div>
-            </div>
-          </article>
-        </section>
-
-        <section class="panel daily-results-panel" data-daily-community-panel hidden>
+        <section class="panel actions-panel" data-series-actions hidden>
           <div class="panel-header">
             <div>
-              <p class="panel-kicker">Daily community</p>
-              <h2>Community picks</h2>
+              <p class="panel-kicker" data-series-actions-kicker>Series complete</p>
+              <h2 data-result-actions-title>What next?</h2>
             </div>
-            <p class="panel-subtitle">Ranked first attempts only.</p>
           </div>
-          <div class="daily-community-body" data-daily-community-content></div>
+          <div data-daily-personal hidden></div>
+          <div class="controls">
+            <button class="primary" data-play-again type="button">Play again</button>
+            <button class="primary" data-send-result-back type="button" hidden>Send result back</button>
+            <button class="secondary" data-challenge-back type="button" hidden>Challenge them back</button>
+            <button class="secondary" data-series-leaderboard type="button">Community picks</button>
+            <button class="secondary" data-share-result type="button">Share</button>
+            <button class="secondary" data-reset-builder type="button">Reset builder</button>
+            <a class="secondary button-link" data-daily-next href="/daily" hidden></a>
+          </div>
+          <details class="share-options"><summary>More sharing options</summary><div class="controls">
+            <button class="secondary" data-copy-daily-recap type="button" hidden>Copy daily recap</button>
+            <button class="secondary" data-whatsapp-share type="button">Share on WhatsApp</button>
+            <button class="secondary" data-copy-link type="button">Copy link</button>
+            <button class="secondary" data-download-share type="button">Download image</button>
+          </div></details>
+          <p class="share-status" data-share-status aria-live="polite"></p>
         </section>
+
+          <details class="panel collapsible-panel result-table" data-result-table open>
+            <summary class="panel-header collapsible-summary">
+              <h2 data-series-table-title>Final tally</h2>
+            </summary>
+            <div class="table-wrap collapsible-body" data-series-table-wrap></div>
+          </details>
+        </section>
+
+        <section class="panel daily-friend-comparison" data-daily-friend-comparison hidden></section>
+        <details class="panel collapsible-panel" data-daily-scorecard data-match-scorecard="0" hidden>
+          <summary class="panel-header collapsible-summary"><h2>Full scorecard</h2></summary>
+          <div class="collapsible-body scorecard-stack" data-match-scorecard-body></div>
+        </details>
+        <details class="panel daily-results-panel collapsible-panel" data-daily-community-panel hidden>
+          <summary class="panel-header collapsible-summary"><h2>Community selections</h2></summary>
+          <div class="collapsible-body daily-community-body" data-daily-community-content></div>
+        </details>
 
         <details class="panel collapsible-panel series-insights-panel" data-series-insights-panel>
           <summary class="panel-header collapsible-summary">
@@ -502,34 +505,6 @@
           </summary>
           <div class="collapsible-body series-insights" data-series-insights></div>
         </details>
-
-        <section class="panel actions-panel" data-series-actions hidden>
-          <div class="panel-header">
-            <div>
-              <p class="panel-kicker" data-series-actions-kicker>Series complete</p>
-              <h2>What next?</h2>
-            </div>
-          </div>
-          <div class="controls">
-            <button class="primary" data-play-again type="button">Play again</button>
-            <a class="secondary button-link" data-daily-route-switch-series href="/world-cup/daily" hidden>
-              Try the World Cup daily
-            </a>
-            <a class="secondary button-link" data-daily-full-draft href="/ashes?mode=classic" hidden>Full Ashes Draft</a>
-            <a class="secondary button-link" data-daily-question-link href="/#daily-question" hidden>Mystery Cricketer</a>
-            <button class="primary" data-send-result-back type="button" hidden>Send result back</button>
-            <button class="secondary" data-challenge-back type="button" hidden>Challenge them back</button>
-            <button class="secondary" data-series-leaderboard type="button">Community picks</button>
-            <button class="secondary" data-share-result type="button">Share</button>
-            <button class="secondary" data-reset-builder type="button">Reset builder</button>
-          </div>
-          <details class="share-options"><summary>More sharing options</summary><div class="controls">
-            <button class="secondary" data-whatsapp-share type="button">Share on WhatsApp</button>
-            <button class="secondary" data-copy-link type="button">Copy link</button>
-            <button class="secondary" data-download-share type="button">Download image</button>
-          </div></details>
-          <p class="share-status" data-share-status aria-live="polite"></p>
-        </section>
 
         <details class="panel collapsible-panel memory-reveal" data-series-reveal hidden>
           <summary class="panel-header collapsible-summary">
@@ -558,6 +533,7 @@
         <a href="/challenge">Challenge a Friend</a>
         <a href="/leaderboard">Community Picks</a>
         <a href="/how-to-play">How to Play</a>
+        <a href="/cricket-quiz">Cricket Quiz</a>
         <a href="/about">About</a>
         <a href="/feedback">Feedback</a>
       </nav>

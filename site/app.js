@@ -1,4 +1,8 @@
-import { initRetention } from "./ui/retention.js?v=question-results";
+import { deviceCategory, trackEvent } from "./ui/analytics.js";
+import { initFeedback } from "./ui/feedback.js";
+import { initSiteNav } from "./ui/site-nav.js";
+import { loadOrCreateDailyParticipantId } from "./shared/participant.js";
+import { initRetention } from "./ui/retention.js?v=cricket-quiz";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
 import { WORLD_CUP_SQUADS } from "./data/wc-squads.js";
 import {
@@ -8,12 +12,12 @@ import {
 } from "./shared/public-pages.js";
 import { playableModeDef } from "./shared/modes.js";
 import { HOME_COPY } from "./shared/homepage.js?v=20261129-records-2";
-import { initDailyHub } from "./ui/daily-hub.js?v=20261129-records-2";
+import { initDailyHub } from "./ui/daily-hub.js?v=progress";
 import { nextDailyResetText } from "./shared/daily-progress.js?v=20261129-records-2";
 import { buildDailyShareRecap, dailyShareOutcome, formatDailyShare } from "./shared/daily-share.js?v=daily-recap";
 import { recordDailyCompletion } from "./shared/daily-history.js";
 import { buildMatchWorm, MATCH_PLAYBACK_MS, SERIES_PREVIEW_MS } from "./shared/match-worm.js";
-import { completedWormMarkup, playMatchWorm } from "./ui/match-worm.js";
+import { completedWormMarkup, drawShareWorm, playMatchWorm } from "./ui/match-worm.js";
 
 import { CANONICAL_SITE_ORIGIN } from "./shared/site-config.js";
 const SEO_HOME_TITLE = PUBLIC_PAGE_DEFS.home.title;
@@ -45,9 +49,9 @@ const LEGACY_CHALLENGE_CREATOR_QUERY_KEY = "challenger";
 const LEGACY_CHALLENGE_MODE_QUERY_KEY = "challengeMode";
 const CHALLENGE_RESULT_VERSION = "challenge-result-v1";
 const RESULT_SIMULATION_VERSION = "ashes-5-0-sim-v1";
+const UK_DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const TEAM_DATA_VERSION = "ashes-5-0-data-v1";
 const BOOTSTRAP = window.__ASHES_BOOTSTRAP__ ?? null;
-const DAILY_PARTICIPANT_STORAGE_KEY = "ashes-daily-participant-id";
 const DAILY_ATTEMPT_STORAGE_KEY_PREFIX = "ashes-daily-attempt";
 const DAILY_DISPLAY_NAME_STORAGE_KEY_PREFIX = "ashes-daily-display-name";
 
@@ -78,6 +82,10 @@ function buildInitialDailyState() {
     pendingPlayerId: null,
     pendingSlotIndex: null,
     comparison: null,
+    inviteToken: "",
+    inviteRequest: null,
+    comparisonResult: null,
+    comparisonResultRequest: null,
   };
 }
 
@@ -95,6 +103,7 @@ const STATE = {
   lineup: new Map(),
   currentSquad: null,
   selectedPlayerId: null,
+  pendingSlotIndex: null,
   mode: "classic",
   series: null,
   teamSubmissionKey: "",
@@ -142,12 +151,11 @@ const ACHIEVEMENT_DEFS = {
 };
 
 const els = {};
+let renderSiteNav = () => {};
 
 function bindElements() {
   const selectors = {
     siteNav: "[data-site-nav]",
-    navToggle: "[data-nav-toggle]",
-    navLinks: "[data-nav-links]",
     homePrimaryCta: "[data-home-primary-cta]",
     homeSecondaryCta: "[data-home-secondary-cta]",
     homePreviewCard: "[data-home-preview-card]",
@@ -195,12 +203,17 @@ function bindElements() {
     leaderboardStatus: "[data-leaderboard-status]",
     leaderboardTable: "[data-leaderboard-table]",
     gameSquadCount: "[data-game-squad-count]",
-    gamePlayerCount: "[data-game-player-count]",
-    gameMode: "[data-game-mode]",
     gameEyebrow: "[data-game-eyebrow]",
     gameTitle: "[data-game-title]",
-    currentSquad: "[data-current-squad]",
     lineupStatus: "[data-lineup-status]",
+    draftProgress: "[data-draft-progress]",
+    draftSteps: "[data-draft-steps]",
+    draftLoading: "[data-draft-loading]",
+    draftContent: "[data-draft-content]",
+    draftNeeded: "[data-draft-needed]",
+    draftConfirm: "[data-draft-confirm]",
+    boardPanel: "[data-board-panel]",
+    xiSummary: "[data-xi-summary]",
     rosterTitle: "[data-roster-title]",
     rosterSummary: "[data-roster-summary]",
     rosterKicker: "[data-roster-kicker]",
@@ -210,7 +223,6 @@ function bindElements() {
     board: "[data-board]",
     rollSquad: "[data-roll-squad]",
     dailyNameInline: "[data-daily-name-inline]",
-    dailyRouteSwitch: "[data-daily-route-switch]",
     startSeries: "[data-start-series]",
     challengePanel: "[data-challenge-panel]",
     challengeTitle: "[data-challenge-title]",
@@ -234,11 +246,11 @@ function bindElements() {
     seriesOppositionLabel: "[data-series-opposition-label]",
     seriesStarStrength: "[data-series-star-strength]",
     seriesEyebrow: "[data-series-eyebrow]",
+    seriesDate: "[data-series-date]",
     seriesTitle: "[data-series-title]",
     seriesFeedKicker: "[data-series-feed-kicker]",
     seriesFeedTitle: "[data-series-feed-title]",
     seriesFeed: "[data-series-feed]",
-    seriesTableKicker: "[data-series-table-kicker]",
     seriesTableTitle: "[data-series-table-title]",
     seriesTableWrap: "[data-series-table-wrap]",
     dailyCommunityPanel: "[data-daily-community-panel]",
@@ -260,25 +272,24 @@ function bindElements() {
     seriesReveal: "[data-series-reveal]",
     seriesRevealGrid: "[data-series-reveal-grid]",
     playAgain: "[data-play-again]",
-    dailyFullDraft: "[data-daily-full-draft]",
-    dailyQuestionLink: "[data-daily-question-link]",
-    dailyRouteSwitchSeries: "[data-daily-route-switch-series]",
+    dailyNext: "[data-daily-next]",
+    dailyPersonal: "[data-daily-personal]",
+    dailyScorecard: "[data-daily-scorecard]",
+    dailyScorecardBody: "[data-daily-scorecard] [data-match-scorecard-body]",
+    dailyFriendComparison: "[data-daily-friend-comparison]",
+    copyDailyRecap: "[data-copy-daily-recap]",
+    resultTable: "[data-result-table]",
+    resultActionsTitle: "[data-result-actions-title]",
     seriesLeaderboard: "[data-series-leaderboard]",
     sendResultBack: "[data-send-result-back]",
     challengeBack: "[data-challenge-back]",
     shareResult: "[data-share-result]",
+    shareOptions: ".share-options",
     whatsappShare: "[data-whatsapp-share]",
     copyLink: "[data-copy-link]",
     downloadShare: "[data-download-share]",
     shareStatus: "[data-share-status]",
     resetBuilder: "[data-reset-builder]",
-    feedbackToggle: "[data-feedback-toggle]",
-    feedbackPanel: "[data-feedback-panel]",
-    feedbackForm: "[data-feedback-form]",
-    feedbackMessage: "[data-feedback-message]",
-    feedbackHoneypot: "[data-feedback-honeypot]",
-    feedbackStatus: "[data-feedback-status]",
-    feedbackSubmit: "[data-feedback-submit]",
     liveRegion: "[data-live-region]",
   };
 
@@ -295,8 +306,6 @@ function bindElements() {
   for (const [key, selector] of Object.entries(optionalSelectors)) {
     els[key] = document.querySelector(selector);
   }
-
-  els.navLinkNodes = [...document.querySelectorAll("[data-nav-link]")];
 
   const optionalKeys = new Set(Object.keys(optionalSelectors));
 
@@ -398,15 +407,18 @@ function clearStoredDailyAttemptId(challengeId, attemptMode = "ranked") {
 }
 
 function loadStoredDailyDisplayName(challengeId, attemptMode = "ranked") {
-  if (!challengeId) return "";
+  if (!challengeId) return null;
   try {
-    return normalizeChallengeCreatorName(
-      window.localStorage.getItem(dailyDisplayNameStorageKey(challengeId, attemptMode))
-        ?? window.localStorage.getItem("ashes-preferred-display-name") ?? "",
-    );
+    const value = window.localStorage.getItem(dailyDisplayNameStorageKey(challengeId, attemptMode));
+    return value === null ? null : normalizeChallengeCreatorName(value);
   } catch {
-    return "";
+    return null;
   }
+}
+
+function preferredDailyDisplayName() {
+  try { return normalizeChallengeCreatorName(window.localStorage.getItem("ashes-preferred-display-name")); }
+  catch { return ""; }
 }
 
 function persistStoredDailyDisplayName(challengeId, attemptMode = "ranked", displayName = "") {
@@ -414,11 +426,7 @@ function persistStoredDailyDisplayName(challengeId, attemptMode = "ranked", disp
 
   const normalized = normalizeChallengeCreatorName(displayName);
   try {
-    if (normalized) {
-      window.localStorage.setItem(dailyDisplayNameStorageKey(challengeId, attemptMode), normalized);
-    } else {
-      window.localStorage.removeItem(dailyDisplayNameStorageKey(challengeId, attemptMode));
-    }
+    window.localStorage.setItem(dailyDisplayNameStorageKey(challengeId, attemptMode), normalized);
   } catch {}
 }
 
@@ -511,12 +519,9 @@ function currentDailyAttemptMode() {
 }
 
 function currentDailyDisplayName() {
-  return resolveDailyDisplayName(
-    STATE.daily.attempt?.displayName,
-    STATE.daily.displayName,
-    STATE.daily.summary?.rankedAttempt?.displayName,
-    loadStoredDailyDisplayName(currentDailyChallengeId(), currentDailyAttemptMode()),
-  );
+  return STATE.daily.attempt?.displayName
+    ?? loadStoredDailyDisplayName(currentDailyChallengeId(), currentDailyAttemptMode())
+    ?? resolveDailyDisplayName(STATE.daily.displayName, preferredDailyDisplayName());
 }
 
 function currentDailyPlayerPool() {
@@ -822,61 +827,6 @@ function staticHomePageActive() {
   return STATIC_HOME_PAGE_KEYS.has(currentPublicPageKey());
 }
 
-function mobileBuilderViewport() {
-  return window.matchMedia("(max-width: 760px)").matches;
-}
-
-function activeNavKey(pageKey) {
-  if (pageKey === "about") return "about";
-  if (pageKey === "howToPlay") return "howToPlay";
-  if (pageKey === "leaderboard" || pageKey === "worldCupLeaderboard") return "leaderboard";
-  if (pageKey === "daily") return "daily";
-  if (pageKey === "worldCupDaily") return "worldCupDaily";
-  if (pageKey === "home") return window.location.hash === "#draft-modes" ? "draft" : "home";
-  if (pageKey === "worldCup" || pageKey === "ashes" || pageKey === "challenge") return "draft";
-  return "";
-}
-
-function closeSiteNav() {
-  if (!els.siteNav || !els.navToggle || !els.navLinks) return;
-  els.siteNav.dataset.open = "false";
-  els.navToggle.setAttribute("aria-expanded", "false");
-}
-
-function toggleSiteNav(forceOpen) {
-  if (!els.siteNav || !els.navToggle || !els.navLinks) return;
-  const nextOpen = typeof forceOpen === "boolean"
-    ? forceOpen
-    : els.siteNav.dataset.open !== "true";
-  els.siteNav.dataset.open = nextOpen ? "true" : "false";
-  els.navToggle.setAttribute("aria-expanded", nextOpen ? "true" : "false");
-}
-
-function blurActiveBuilderControl() {
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && active !== document.body) {
-    active.blur();
-  }
-}
-
-function scrollBuilderTargetIntoView(target, offset = 14) {
-  if (!target || !mobileBuilderViewport()) return;
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const runScroll = () => {
-    const targetTop = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
-    window.scrollTo({
-      top: targetTop,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
-  };
-
-  blurActiveBuilderControl();
-  window.requestAnimationFrame(() => {
-    runScroll();
-    window.setTimeout(runScroll, reduceMotion ? 0 : 120);
-  });
-}
-
 function currentSiteOrigin() {
   if (window.location.origin?.startsWith("http")) {
     return window.location.origin;
@@ -1008,34 +958,6 @@ function baseChallengeAnalyticsProps(overrides = {}) {
   );
 }
 
-function trackEvent(name, props = {}) {
-  const record = {
-    name,
-    props,
-    timestamp: Date.now(),
-  };
-
-  const eventLog = window.__ashesAnalyticsLog ?? [];
-  eventLog.push(record);
-  window.__ashesAnalyticsLog = eventLog.slice(-200);
-
-  const counts = window.__ashesAnalyticsCounts ?? {};
-  counts[name] = (counts[name] ?? 0) + 1;
-  window.__ashesAnalyticsCounts = counts;
-
-  window.dispatchEvent(new CustomEvent("ashes-analytics", { detail: record }));
-
-  if (typeof window.plausible === "function") {
-    window.plausible(name, { props });
-  }
-
-  if (typeof window.gtag === "function") {
-    window.gtag("event", name, props);
-  } else if (Array.isArray(window.dataLayer)) {
-    window.dataLayer.push({ event: name, ...props });
-  }
-}
-
 function trackChallengeEvent(name, overrides = {}) {
   trackEvent(name, baseChallengeAnalyticsProps(overrides));
 }
@@ -1066,12 +988,6 @@ function baseDailyAnalyticsProps(overrides = {}) {
 
 function trackDailyEvent(name, overrides = {}) {
   trackEvent(name, baseDailyAnalyticsProps(overrides));
-}
-
-function deviceCategory() {
-  if (window.matchMedia("(max-width: 760px)").matches) return "mobile";
-  if (window.matchMedia("(max-width: 1040px)").matches) return "tablet";
-  return "desktop";
 }
 
 function analyticsModeValue() {
@@ -1139,21 +1055,6 @@ function createSubmissionKey() {
 
 function currentDailyReferenceDateText() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function loadOrCreateDailyParticipantId() {
-  try {
-    const existing = window.localStorage.getItem(DAILY_PARTICIPANT_STORAGE_KEY);
-    if (existing && /^[A-Za-z0-9_-]{12,80}$/u.test(existing)) {
-      return existing;
-    }
-  } catch {}
-
-  const participantId = createRandomId(12);
-  try {
-    window.localStorage.setItem(DAILY_PARTICIPANT_STORAGE_KEY, participantId);
-  } catch {}
-  return participantId;
 }
 
 function resetSubmissionState() {
@@ -1814,10 +1715,8 @@ async function getJsonRequest(url) {
 function applyDailySummaryPayload(challengeSummary) {
   if (!challengeSummary) return null;
   const storedDisplayName = loadStoredDailyDisplayName(challengeSummary.id, "ranked");
-  const resolvedDisplayName = resolveDailyDisplayName(
-    challengeSummary.rankedAttempt?.displayName,
-    STATE.daily.displayName,
-    storedDisplayName,
+  const resolvedDisplayName = storedDisplayName ?? resolveDailyDisplayName(
+    challengeSummary.rankedAttempt?.displayName, STATE.daily.displayName, preferredDailyDisplayName(),
   );
 
   STATE.daily.competition = currentDailyCompetition();
@@ -1860,11 +1759,9 @@ function applyDailyAttemptPayload(payload) {
   const storedDisplayName = payload.attempt.attemptMode === "ranked"
     ? loadStoredDailyDisplayName(payload.challenge.id, payload.attempt.attemptMode)
     : "";
-  const resolvedDisplayName = resolveDailyDisplayName(
-    payload.attempt.displayName,
-    STATE.daily.displayName,
-    storedDisplayName,
-  );
+  const resolvedDisplayName = payload.attempt.simulationComplete
+    ? normalizeChallengeCreatorName(payload.attempt.displayName)
+    : storedDisplayName ?? resolveDailyDisplayName(payload.attempt.displayName, STATE.daily.displayName);
   const nextAttempt = {
     ...payload.attempt,
     displayName: resolvedDisplayName,
@@ -1909,6 +1806,8 @@ function applyDailyAttemptPayload(payload) {
     STATE.series = payload.result;
     STATE.view = "series";
     loadDailyShareDetails();
+    void prepareDailyInvite().catch(() => {});
+    loadDailyComparison();
   } else {
     STATE.series = null;
     STATE.view = "game";
@@ -1969,7 +1868,7 @@ async function loadDailySummary({ force = false, competition = currentDailyCompe
   STATE.daily.competition = targetCompetition;
   renderAll();
   try {
-    const params = new URLSearchParams({participantId: STATE.daily.participantId});
+    const params = new URLSearchParams({ view: "draft", participantId: STATE.daily.participantId });
     if (STATE.daily.comparison?.date) params.set("date", STATE.daily.comparison.date);
     const payload = await getJsonRequest(`${dailyApiBasePath(targetCompetition)}/current?${params}`);
     return applyDailySummaryPayload(payload.challenge);
@@ -2025,8 +1924,6 @@ async function startDailyAttempt(attemptMode = "ranked") {
       trackDailyEvent("daily_roll_revealed", { roll_number: payload.currentRoll.rollNumber, source: "start" });
     }
     announce("Daily challenge started. First squad ready.");
-    renderAll();
-    scrollViewportTop();
     return payload;
   } catch (error) {
     console.error("Daily attempt start failed:", error);
@@ -2034,11 +1931,16 @@ async function startDailyAttempt(attemptMode = "ranked") {
   } finally {
     STATE.daily.loadingAction = false;
     renderAll();
+    if (STATE.view === "game") {
+      focusDraftControl(els.rosterGrid.querySelector("[data-daily-player-id]:enabled") ?? (lineupComplete() ? els.startSeries : els.rollSquad));
+    }
   }
 }
 
 async function openDailyChallenge(targetCompetition = currentDailyCompetition(), { autoStart = false } = {}) {
   prepareDailyView(targetCompetition);
+  STATE.view = "game";
+  renderAll();
   const comparisonId = new URLSearchParams(window.location.search).get("compare");
   if (comparisonId) {
     try {
@@ -2048,7 +1950,7 @@ async function openDailyChallenge(targetCompetition = currentDailyCompetition(),
         error.status = 404;
         throw error;
       }
-      STATE.daily.comparison = payload.comparison;
+      STATE.daily.comparison = { ...payload.comparison, reference: comparisonId };
     } catch (error) {
       error.unavailableInvite = [400, 404].includes(error.status);
       throw error;
@@ -2061,6 +1963,12 @@ async function openDailyChallenge(targetCompetition = currentDailyCompetition(),
   STATE.daily.challenge = summary;
   STATE.daily.fixedPlayers = Array.isArray(summary?.fixedPlayers) ? summary.fixedPlayers : [];
   STATE.daily.currentTeamPool = [...STATE.daily.fixedPlayers];
+
+  if (STATE.daily.comparison && summary.date !== currentDailyReferenceDateText() && !summary.rankedAttempt?.simulationComplete) {
+    const error = new Error("This invite expired at midnight UTC. Play today’s challenge.");
+    error.expiredInvite = true;
+    throw error;
+  }
 
   if (summary?.rankedAttempt?.attemptId) {
     await resumeDailyAttempt(summary.rankedAttempt.attemptId);
@@ -2129,12 +2037,11 @@ async function lockDailySelection(slotIndex) {
     STATE.daily.loadingAction = false;
     renderAll();
     const nextControl = STATE.daily.pendingPlayerId
-      ? els.rosterGrid.querySelector("[data-daily-lock]")
+      ? els.draftConfirm.querySelector("[data-daily-lock]")
       : STATE.daily.attempt?.draftComplete
         ? els.startSeries
         : els.rosterGrid.querySelector("[data-daily-player-id]:not(:disabled)");
-    scrollBuilderTargetIntoView(nextControl);
-    nextControl?.focus({preventScroll: true});
+    focusDraftControl(nextControl);
   }
 }
 
@@ -2317,8 +2224,6 @@ function competitionConfig() {
     const dailyCompetition = currentDailyCompetition();
     const challengeDate = STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText();
     const oppositionLabel = STATE.daily.challenge?.opposition?.label ?? "Today's opposition";
-    const rollNumber = STATE.daily.currentRoll?.rollNumber ?? STATE.daily.attempt?.currentRollNumber ?? 1;
-    const totalRolls = STATE.daily.challenge?.totalRolls ?? 4;
     const worldCupDaily = dailyCompetition === "worldcup";
 
     return {
@@ -2336,12 +2241,6 @@ function competitionConfig() {
           ? "Same four hidden rolls for everyone. Start with 7 locked players and play one ODI."
           : "Same four hidden rolls for everyone. Start with 7 locked players and play one Test.",
       squadsLabel: "Daily rolls",
-      gameEyebrow: worldCupDaily ? "World Cup daily" : "Daily challenge",
-      gameTitle: stage === "intro"
-        ? "Reveal the first squad"
-        : stage === "recap"
-          ? "Your four selections"
-          : `Squad ${rollNumber} of ${totalRolls}`,
       rosterKicker: stage === "recap" ? "Draft recap" : "Current squad",
       boardTitle: stage === "recap" ? "Completed XI" : worldCupDaily ? "Your daily World Cup XI" : "Your daily XI",
       seriesEyebrow: worldCupDaily ? "Daily ODI" : "Daily Test",
@@ -2377,8 +2276,6 @@ function competitionConfig() {
       homeLede:
         "Each roll produces a historic World Cup squad. Pick one player from the squad to lock into your XI, then play through the group stage and knockout rounds.",
       squadsLabel: "World Cup squads",
-      gameEyebrow: "World Cup builder",
-      gameTitle: "Roll a squad. Choose one player. Place them in the XI.",
       rosterKicker: "World Cup pool",
       boardTitle: "Your World Cup side",
       seriesEyebrow: "World Cup tournament",
@@ -2421,12 +2318,6 @@ function competitionConfig() {
         ? "Complete a historic Ashes XI, share a private challenge link, and see whether someone else can draft a side strong enough to beat it."
         : "Roll historic England and Australia squads, lock one player at a time, and build an all-time Ashes XI for a five-Test series.",
     squadsLabel: "Ashes squads",
-    gameEyebrow: "XI builder",
-    gameTitle: loadedChallenge
-      ? "Roll a squad. Choose one player. Build an XI to face the Challenge XI."
-      : isChallengeMode()
-        ? "Roll a squad. Choose one player. Build the side you want to challenge others with."
-        : "Roll a squad. Choose one player. Place them in the XI.",
     rosterKicker: "Squad pool",
     boardTitle: "Your Test side",
     seriesEyebrow: resultLoaded ? "Challenge result" : loadedChallenge ? "Challenge series" : "Test series",
@@ -2554,7 +2445,7 @@ function buildPlayerCardHtml(player, {
 } = {}) {
   const showRatings = showPlayerRatingsInDraft();
   const eligibleLabels = slotLabelsFromIndexes(slotIndexes);
-  const eligibleText = eligibleLabels.length ? eligibleLabels.join(", ") : "No open slot";
+  const eligibleText = eligibleLabels.join(" · ");
   const noteText = playerCardNoteText(note);
   const ratingHtml = showRatings
     ? `<span class="player-rating" aria-label="${escapeHtml(playerRatingText(player))}">${escapeHtml(playerRatingText(player))}</span>`
@@ -2567,6 +2458,7 @@ function buildPlayerCardHtml(player, {
       type="button"
       ${buttonDataAttr}
       ${unavailable ? "disabled" : ""}
+      aria-pressed="${selected}"
       aria-disabled="${unavailable ? "true" : "false"}"
     >
       <span class="player-card-topline">
@@ -2574,16 +2466,10 @@ function buildPlayerCardHtml(player, {
         ${ratingHtml}
       </span>
       <span class="player-role">${escapeHtml(playerRoleText(player))}</span>
-      <span class="player-meta">Eligible: ${escapeHtml(eligibleText)}</span>
+      <span class="player-meta">${eligibleLabels.length ? escapeHtml(eligibleText) : "No open position"}</span>
       ${noteHtml}
     </button>
   `;
-}
-
-function dailyChoiceProgressText() {
-  const totalRolls = STATE.daily.challenge?.totalRolls ?? 4;
-  const madeChoices = STATE.daily.lockedSelections.length;
-  return `${madeChoices} of ${totalRolls} choices made`;
 }
 
 function seriesComplete() {
@@ -2709,17 +2595,6 @@ function buildAllStarXI(excludedNames = new Set()) {
 
 function teamLabelFromSquad(squad) {
   return `${squad.team} ${squad.year}`;
-}
-
-function currentSquadLabel() {
-  if (dailyChallengeActive()) {
-    if (STATE.daily.currentRoll?.squadTeam && STATE.daily.currentRoll?.squadYear) {
-      return `${STATE.daily.currentRoll.squadTeam} ${STATE.daily.currentRoll.squadYear}`;
-    }
-    return currentDailyStage() === "recap" ? "Draft complete" : "Daily challenge";
-  }
-  if (STATE.rollAnimation?.active) return STATE.rollAnimation.label;
-  return STATE.currentSquad ? STATE.currentSquad.label : "Roll a squad";
 }
 
 function lineupComplete() {
@@ -3583,7 +3458,7 @@ function buildWorldCupTournament() {
   fixtures.forEach(([firstTeam, secondTeam], index) => {
     const match = simulateLimitedOversMatch(firstTeam.lineup, secondTeam.lineup, {
       pitch: index % 2 === 0 ? "balanced" : "flat",
-    });
+    }, { userDrafted: firstTeam.id === "your", oppositionDrafted: secondTeam.id === "your" });
     updateStandings(firstTeam, secondTeam, match);
 
     if (firstTeam.id === "your" || secondTeam.id === "your") {
@@ -3751,29 +3626,6 @@ function clearAchievementDetail() {
   setAchievementDetail(null, false);
 }
 
-function setFeedbackStatus(message, kind = "idle") {
-  if (!els.feedbackStatus) return;
-  els.feedbackStatus.textContent = message;
-  els.feedbackStatus.dataset.kind = kind;
-}
-
-function toggleFeedbackPanel(forceOpen) {
-  if (!els.feedbackPanel || !els.feedbackToggle) return;
-  const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : els.feedbackPanel.hidden;
-  els.feedbackPanel.hidden = !shouldOpen;
-  els.feedbackToggle.setAttribute("aria-expanded", String(shouldOpen));
-  els.feedbackToggle.textContent = shouldOpen ? "Hide feedback" : "Feedback";
-  if (shouldOpen) {
-    els.feedbackMessage?.focus();
-  } else {
-    setFeedbackStatus("");
-  }
-}
-
-function closeFeedbackPanel() {
-  toggleFeedbackPanel(false);
-}
-
 function renderDraftMeter() {
   const lineup = userLineup();
   const progressLabels = [...els.draftMeter.querySelectorAll(".metric span")];
@@ -3781,30 +3633,8 @@ function renderDraftMeter() {
     return;
   }
 
-  if (dailyChallengeActive() || !showPlayerRatingsInDraft()) {
-    const dailyLineupCount = STATE.daily.fixedPlayers.length + STATE.daily.lockedSelections.length;
-    const selectionsValue = dailyChallengeActive()
-      ? dailyChoiceProgressText()
-      : `${lineup.length} / ${XI_SLOTS.length}`;
-    const openSlotsValue = dailyChallengeActive()
-      ? String(Math.max(0, XI_SLOTS.length - dailyLineupCount))
-      : String(Math.max(0, XI_SLOTS.length - lineup.length));
-    const activeChoices = dailyChallengeActive()
-      ? String(STATE.daily.currentRoll?.players?.filter((player) => player.selectable).length ?? 0)
-      : String(STATE.currentSquad?.players?.filter((player) => playerCanPlay(player)).length ?? 0);
-
-    els.draftMeter.hidden = false;
-    els.draftMeterTitle.textContent = "Draft progress";
-    els.draftMeterCopy.textContent = currentModeDraftNote();
-    progressLabels[0].textContent = dailyChallengeActive() ? "Choices" : "Selections";
-    progressLabels[1].textContent = "Open slots";
-    progressLabels[2].textContent = "Live options";
-    progressLabels[3].textContent = "Mode";
-    els.draftBatting.textContent = selectionsValue;
-    els.draftBowling.textContent = openSlotsValue;
-    els.draftFielding.textContent = activeChoices;
-    els.draftOverall.textContent = dailyChallengeActive() ? "Hidden ratings" : currentModeDef().shortLabel;
-    els.draftMeter.dataset.grade = "hidden";
+  if (!showPlayerRatingsInDraft()) {
+    els.draftMeter.hidden = true;
     return;
   }
 
@@ -4067,12 +3897,6 @@ function renderStats() {
     els.homeFormatLabel.textContent = competition.format === "limited-overs" ? "Match format" : "Series format";
     els.homeFormatValue.textContent = competition.format === "limited-overs" ? "ODI" : "5 Tests";
   }
-  els.gameSquadCount.textContent = dailyChallengeActive()
-    ? (STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText())
-    : `${STATE.squads.length} squads`;
-  els.gamePlayerCount.textContent = dailyChallengeActive()
-    ? `${STATE.daily.challenge?.totalRolls ?? 4} hidden rolls`
-    : `${STATE.catalog.length} players`;
   els.homeMode.value = dailyChallengeActive()
     ? STATE.mode
     : isMemoryMode()
@@ -4082,8 +3906,6 @@ function renderStats() {
   document.title = pageTitleForCompetition(competition);
 
   if (staticHomePageActive()) {
-    els.gameSquadCount.textContent = `${STATE.squads.length} squads`;
-    els.gamePlayerCount.textContent = `${STATE.catalog.length} players`;
     els.leaderboardTotal.textContent = STATE.leaderboard.totalTeams === null ? "Loading" : String(STATE.leaderboard.totalTeams);
     document.body.dataset.competition = competition.theme;
     if (heroActions) heroActions.hidden = true;
@@ -4199,15 +4021,21 @@ function renderStats() {
   els.leaderboardTotal.textContent = STATE.leaderboard.totalTeams === null ? "Loading" : String(STATE.leaderboard.totalTeams);
   els.leaderboardMetricLabel.textContent = leaderboardMetricLabel(STATE.leaderboard.metric);
   els.leaderboardPeriodLabel.textContent = leaderboardPeriodLabel(STATE.leaderboard.period);
-  els.gameEyebrow.textContent = competition.gameEyebrow;
-  els.gameTitle.textContent = competition.gameTitle;
+  els.gameEyebrow.textContent = dailyChallengeActive()
+    ? `${competition.matchLabel} · ${currentDailyAttemptMode() === "practice" ? "Practice" : "Daily challenge"}`
+    : isChallengeMode() ? "Five-Test series" : competition.simulationLabel;
+  els.gameTitle.textContent = dailyChallengeActive()
+    ? currentDailyCompetition() === "worldcup" ? "World Cup Daily" : "Ashes Daily"
+    : isChallengeMode() ? "Challenge a Friend"
+    : STATE.competition === "worldcup" ? "Build Your World Cup XI"
+    : isMemoryMode() ? "Ashes Memory Draft" : "Build Your Ashes XI";
   els.rosterKicker.textContent = competition.rosterKicker;
   els.boardTitle.textContent = competition.boardTitle;
   if (els.boardCopy) {
     if (dailyChallengeActive()) {
       els.boardCopy.innerHTML = dailyBoardCopyHtml();
     } else {
-      els.boardCopy.innerHTML = `${escapeHtml(currentModeDraftNote())} <span>Select a player, then choose a highlighted slot.</span>`;
+      els.boardCopy.textContent = currentModeDraftNote();
     }
   }
   els.seriesEyebrow.textContent = competition.seriesEyebrow;
@@ -4230,30 +4058,6 @@ function renderView() {
   document.body.dataset.view = STATE.view;
 }
 
-function renderSiteNav() {
-  if (!els.siteNav || !els.navLinkNodes) return;
-  const pageKey = currentPublicPageKey();
-  const currentKey = activeNavKey(pageKey);
-  const currentType = pageKey === "home" && currentKey === "draft" ? "location" : "page";
-  els.siteNav.hidden = false;
-
-  for (const link of els.navLinkNodes) {
-    const key = link.dataset.navLink ?? "";
-    if (key === "leaderboard") {
-      link.href = leaderboardPathForCompetition(STATE.competition);
-    }
-    if (key === currentKey) {
-      link.setAttribute("aria-current", currentType);
-    } else {
-      link.removeAttribute("aria-current");
-    }
-  }
-
-  if (!mobileBuilderViewport()) {
-    closeSiteNav();
-  }
-}
-
 function dailyDraftHelpHtml() {
   const challengeDate = STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText();
   return `
@@ -4270,26 +4074,9 @@ function dailySlotLabel(index) {
   return index < 2 ? `Opener ${index + 1}` : index === 5 ? "Wicketkeeper" : index === 6 ? "All-rounder" : index === 7 ? "Spinner" : index >= 8 ? `Pace ${index - 7}` : `Batter #${index + 1}`;
 }
 
-function dailyRemainingSlotsHtml() {
-  const occupied = new Set([
-    ...STATE.daily.fixedPlayers.map(player => player.slotIndex),
-    ...STATE.daily.lockedSelections.map(selection => selection.slotIndex),
-  ]);
-  const remaining = XI_SLOTS.map((_, index) => index).filter(index => !occupied.has(index));
-  return `<p class="daily-needed"><strong>${STATE.daily.lockedSelections.length ? "Still to pick" : "Today you need"}:</strong> ${remaining.map(dailySlotLabel).join(" · ")}</p>`;
-}
-
 function dailyBoardCopyHtml() {
-  const stage = currentDailyStage();
-  const worldCupDaily = currentDailyCompetition() === "worldcup";
-  if (stage === "recap") {
-    return `Draft complete. Your XI is ready for the ${worldCupDaily ? "ODI" : "Test"}.`;
-  }
-
-  const label = stage === "draft"
-    ? "Ratings hidden. Next squad revealed after your pick."
-    : "Seven picked. Four to go. Ratings hidden.";
-  return `<span>${escapeHtml(label)}</span>${dailyDraftHelpHtml()}`;
+  if (currentDailyStage() === "recap") return "All 11 players locked.";
+  return `<span>Seven preselected · Four picks</span>${dailyDraftHelpHtml()}`;
 }
 
 function dailyDisplayNameFieldHtml(label = "Your name (optional)") {
@@ -4341,32 +4128,24 @@ function bindDailyDisplayNameInput(root = document) {
 function renderDailyNameInline() {
   if (!els.dailyNameInline) return;
 
-  const showInline = STATE.view === "game"
-    && dailyChallengeActive()
-    && currentDailyAttemptMode() === "ranked";
+  const showInline = STATE.view === "game" && dailyChallengeActive()
+    && currentDailyAttemptMode() === "ranked" && Boolean(currentDailyChallengeId());
   els.dailyNameInline.hidden = !showInline;
-
-  if (!showInline) {
-    els.dailyNameInline.innerHTML = "";
-    return;
-  }
-
-  const stage = currentDailyStage();
-  const label = stage === "recap"
-    ? "Your name (optional)"
-    : "Your name (optional)";
-  const note = stage === "recap"
-    ? "Shown on daily results and streak rankings."
-    : "Saved for next time. Change it here.";
+  if (!showInline) return;
+  if (els.dailyNameInline.querySelector("[data-daily-display-name]")?.value === currentDailyDisplayName()) return;
 
   els.dailyNameInline.innerHTML = `
-    <div class="daily-name-inline-card">
-      ${dailyDisplayNameFieldHtml(label)}
-      <p class="daily-name-inline-note">${escapeHtml(note)}</p>
-    </div>
+    <details class="draft-name">
+      <summary>${currentDailyDisplayName() ? "Edit display name" : "Add display name"}</summary>
+      <div class="draft-name-card">
+        ${dailyDisplayNameFieldHtml()}
+        <p>Saved for next time. Your name appears on community leaderboards when you play a ranked match.</p>
+      </div>
+    </details>
   `;
   bindDailyDisplayNameInput(els.dailyNameInline);
 }
+
 
 function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
   const targetSet = new Set(targetSlotIndexes);
@@ -4377,7 +4156,7 @@ function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
       ${XI_SLOTS.map((slot, index) => {
         const player = lineupMap.get(index) ?? null;
         const validTarget = targetSet.has(index) && !player;
-        const canClick = !player && !STATE.daily.loadingAction && Boolean(STATE.daily.pendingPlayerId);
+        const canClick = validTarget && !STATE.daily.loadingAction;
         const slotState = player
           ? fixedSlotSet.has(index)
             ? "Preselected"
@@ -4387,8 +4166,8 @@ function dailyBoardGridHtml(lineupMap, targetSlotIndexes = []) {
           : validTarget
             ? "Choose position"
             : STATE.daily.pendingPlayerId
-              ? "Not available for this player"
-              : "Waiting for a player";
+              ? "Unavailable"
+              : "Open";
         return `
           <button
             class="slot ${player ? "filled" : "empty"} ${validTarget ? "target" : ""} ${canClick && !validTarget ? "ineligible" : ""}"
@@ -4447,18 +4226,11 @@ function dailyResultsLeaderboardCardHtml() {
   const leaderboard = STATE.daily.resultsLeaderboard;
   const entries = leaderboard?.entries ?? [];
   const you = entries.find(entry => entry.isCurrentUser);
-  const friend = STATE.daily.comparison;
-  const comparison = friend && STATE.daily.attempt?.simulationComplete
-    ? `<section class="daily-comparison"><h3>You and ${escapeHtml(friend.displayName)}</h3>
-        <p>${escapeHtml(STATE.daily.challenge.date)} · Same daily challenge</p>
-        <p><strong>${currentDailyAttemptMode() === "practice" ? "You (practice)" : "You"}:</strong> ${escapeHtml(STATE.series?.matches?.[0]?.summary ?? "Completed")}</p>
-        <p><strong>${escapeHtml(friend.displayName)}:</strong> ${escapeHtml(friend.margin)}</p>
-        <p>Send your result to a friend.</p></section>` : "";
-  if (!entries.length) return `${comparison}<p>No results yet. Finish a daily to join in.</p><p>${nextDailyResetText()}</p>`;
+  if (!entries.length) return `<p>No results yet. Finish a daily to join in.</p><p>${nextDailyResetText()}</p>`;
   const rowHtml = entry => `<tr class="${entry.isCurrentUser ? "daily-your-result" : ""}">
     <td>${entry.rank}</td><td>${escapeHtml(entry.displayName)}${entry.isCurrentUser ? " (You)" : ""}</td>
     <td>${escapeHtml(entry.margin)}</td></tr>`;
-  return `${comparison}
+  return `
     <p class="daily-rank-summary">${you ? `<strong>Your result: #${you.rank} of ${entries.length}</strong> · ${escapeHtml(you.margin)}` : `${entries.length} players finished.`}</p>
     <div class="daily-podium">${entries.slice(0, 5).map(entry => `<article class="daily-community-card ${entry.isCurrentUser ? "daily-your-result" : ""}"><strong>#${entry.rank} ${escapeHtml(entry.displayName)}${entry.isCurrentUser ? " (You)" : ""}</strong><span>${escapeHtml(entry.margin)}</span></article>`).join("")}</div>
     <details class="daily-full-results"><summary>All ${entries.length} results</summary>
@@ -4483,67 +4255,90 @@ function renderDailyCommunityPanel() {
 
 function renderGameMeta() {
   const competition = competitionConfig();
+  const daily = dailyChallengeActive();
+  const complete = lineupComplete();
+  const stage = currentDailyStage();
+  const loading = daily && !STATE.daily.loadError && (!STATE.daily.challenge?.id || STATE.daily.loadingSummary || (STATE.daily.summary?.rankedAttempt && !STATE.daily.attempt));
+  const blocked = loading || (daily && Boolean(STATE.daily.loadError));
   const rolling = Boolean(STATE.rollAnimation?.active);
-  const buildingChallenge = challengeCreationMode();
-  if (dailyChallengeActive()) {
-    const stage = currentDailyStage();
-    const selectedCount = STATE.daily.fixedPlayers.length + STATE.daily.lockedSelections.length;
-    const otherDailyRoute = dailyPathForCompetition(otherDailyCompetition());
-    const otherDailyLabel = currentDailyCompetition() === "worldcup" ? "Play the Ashes daily" : "Play the World Cup daily";
-    els.startSeries.classList.toggle("primary", stage === "recap");
-    els.startSeries.classList.toggle("secondary", stage !== "recap");
-    els.gameMode.textContent = currentDailyAttemptMode() === "practice"
-      ? `${competition.name} Daily Practice`
-      : `${competition.name} Daily`;
-    els.currentSquad.textContent = stage === "draft"
-      ? `Squad ${STATE.daily.currentRoll?.rollNumber ?? 1} of ${STATE.daily.challenge?.totalRolls ?? 4}`
-      : stage === "recap"
-        ? "Draft complete"
-        : "Reveal the first squad";
-    els.lineupStatus.textContent = stage === "recap"
-      ? `${STATE.daily.challenge?.totalRolls ?? 4} of ${STATE.daily.challenge?.totalRolls ?? 4} choices made`
-      : dailyChoiceProgressText();
-    els.rollSquad.hidden = STATE.view !== "game" || stage !== "intro";
-    els.rollSquad.textContent = STATE.daily.loadingAction || STATE.daily.loadingSummary ? "Loading..." : "Reveal the first squad";
-    els.rollSquad.disabled = STATE.view !== "game" || stage !== "intro" || STATE.daily.loadingAction || STATE.daily.loadingSummary || Boolean(STATE.daily.loadError) || !currentDailyChallengeId();
-    els.startSeries.hidden = STATE.view !== "game" || stage !== "recap";
-    els.startSeries.disabled = STATE.view !== "game" || stage !== "recap" || STATE.daily.loadingAction;
-    els.startSeries.textContent = STATE.daily.loadingAction
-      ? `Preparing ${competition.matchLabel}...`
-      : `Play the ${competition.matchLabel}`;
-    if (els.dailyRouteSwitch) {
-      els.dailyRouteSwitch.hidden = STATE.view !== "game";
-      els.dailyRouteSwitch.href = otherDailyRoute;
-      els.dailyRouteSwitch.textContent = otherDailyLabel;
-    }
+  const lineup = daily ? currentDailyLineupMap() : STATE.lineup;
+  const remaining = XI_SLOTS.map((_, index) => index).filter(index => !lineup.has(index));
+  const total = daily ? STATE.daily.challenge?.totalRolls ?? 4 : XI_SLOTS.length;
+  const picks = daily ? STATE.daily.lockedSelections.length : lineup.size;
+
+  els.gameView.dataset.draftStage = stage;
+  const date = STATE.daily.challenge?.date ?? currentDailyReferenceDateText();
+  els.gameSquadCount.textContent = daily
+    ? UK_DATE.format(new Date(`${date}T00:00:00Z`))
+    : "";
+  els.draftLoading.hidden = !loading;
+  els.draftContent.hidden = blocked;
+  els.draftProgress.hidden = blocked;
+  els.lineupStatus.textContent = complete ? "XI complete" : `Pick ${picks + 1} of ${total}`;
+  els.draftSteps.innerHTML = Array.from({length: total}, (_, index) =>
+    `<span data-step="${index < picks ? "locked" : index === picks ? "current" : "open"}"></span>`).join("");
+  els.draftNeeded.innerHTML = complete || blocked ? "" :
+    `<strong>Positions remaining</strong> <ul>${remaining.map(index => `<li>${dailySlotLabel(index)}</li>`).join("")}</ul>`;
+  els.xiSummary.innerHTML = `<strong>Your XI · ${lineup.size} of 11 selected</strong>${remaining.length
+    ? `<span>${remaining.length} positions remaining</span>` : ""}`;
+
+  els.rollSquad.hidden = blocked || complete || (daily ? stage !== "intro" : Boolean(STATE.currentSquad));
+  els.rollSquad.disabled = blocked || rolling || (daily && STATE.daily.loadingAction);
+  els.rollSquad.textContent = daily
+    ? STATE.daily.loadingAction ? "Loading squad…" : "Reveal the first squad"
+    : rolling ? "Rolling…" : `Roll ${competition.name} squad`;
+  els.startSeries.hidden = blocked || !complete || (!daily && challengeCreationMode());
+  els.startSeries.disabled = blocked || !complete || (daily && STATE.daily.loadingAction);
+  els.startSeries.classList.add("primary");
+  els.startSeries.classList.remove("secondary");
+  els.startSeries.textContent = daily
+    ? STATE.daily.loadingAction ? `Preparing ${competition.matchLabel}…` : `Play ${competition.matchLabel}`
+    : STATE.competition === "worldcup" ? "Play World Cup" : "Play Series";
+}
+
+function focusDraftControl(control) {
+  if (!control || control.hidden) return;
+  control.focus({preventScroll: true});
+  const bounds = control.getBoundingClientRect();
+  if (bounds.top < 16 || bounds.bottom > window.innerHeight - 16) {
+    control.scrollIntoView({block: "center", behavior: "instant"});
+  }
+}
+
+function renderDraftConfirmation(player, positions, daily = false) {
+  els.draftConfirm.hidden = !player || !positions.length;
+  if (els.draftConfirm.hidden) {
+    els.draftConfirm.replaceChildren();
     return;
   }
 
-  if (els.dailyRouteSwitch) {
-    els.dailyRouteSwitch.hidden = true;
-  }
-  els.startSeries.classList.remove("primary");
-  els.startSeries.classList.add("secondary");
-
-  els.gameMode.textContent = isChallengeMode()
-    ? `${currentModeDef().shortLabel} Challenge`
-    : currentModeDef().cardTitle;
-  els.currentSquad.textContent = currentSquadLabel();
-  els.lineupStatus.textContent = `${STATE.lineup.size} of ${XI_SLOTS.length} selected`;
-  els.rollSquad.hidden = false;
-  els.startSeries.hidden = STATE.view !== "game" || buildingChallenge;
-  els.startSeries.disabled = !lineupComplete() || STATE.view !== "game" || buildingChallenge;
-  els.startSeries.textContent = lineupComplete()
-    ? `Simulate the ${competition.simulationLabel}`
-    : `Fill XI to simulate (${STATE.lineup.size}/11)`;
-  els.rollSquad.textContent = rolling ? "Rolling..." : `Roll ${competition.name} squad`;
-  els.rollSquad.disabled = STATE.view !== "game" || lineupComplete() || Boolean(STATE.currentSquad) || rolling;
+  const busy = daily && STATE.daily.loadingAction;
+  const index = daily ? STATE.daily.pendingSlotIndex : STATE.pendingSlotIndex;
+  els.draftConfirm.innerHTML = `
+    <div class="draft-confirm-choice">
+      <strong>${escapeHtml(player.name)}</strong>
+      ${positions.length === 1 ? `<span>${dailySlotLabel(positions[0])}</span>` : `<label>Position
+        <select ${daily ? "data-daily-position" : "data-draft-position"} ${busy ? "disabled" : ""}>
+          ${positions.map(position => `<option value="${position}" ${position === index ? "selected" : ""}>${dailySlotLabel(position)}</option>`).join("")}
+        </select>
+      </label>`}
+    </div>
+    <button type="button" class="primary" ${daily ? "data-daily-lock" : "data-draft-lock"} ${busy ? "disabled" : ""}>${busy ? "Locking…" : "Lock Pick"}</button>
+    <small>Picks are final.</small>`;
+  els.draftConfirm.querySelector("select")?.addEventListener("change", event => {
+    const position = Number(event.target.value);
+    if (daily) STATE.daily.pendingSlotIndex = position;
+    else STATE.pendingSlotIndex = position;
+    renderBoard();
+  });
+  els.draftConfirm.querySelector("button").onclick = () => {
+    if (daily) void lockDailySelection(STATE.daily.pendingSlotIndex);
+    else lockFullDraftSelection(player, STATE.pendingSlotIndex);
+  };
 }
 
-function focusDailySelectionControls() {
-  const panel = els.rosterGrid.querySelector(".daily-lock-panel");
-  scrollBuilderTargetIntoView(panel);
-  panel?.querySelector("select, [data-daily-lock]")?.focus({preventScroll: true});
+function focusDraftConfirmation() {
+  focusDraftControl(els.draftConfirm.querySelector("select, button"));
 }
 
 function renderRoster() {
@@ -4554,80 +4349,54 @@ function renderRoster() {
     const selected = players.find((player) => player.id === STATE.daily.pendingPlayerId) ?? null;
     els.rosterGrid.dataset.competition = dailyCompetition.theme;
 
+    if (!STATE.daily.challenge?.id || STATE.daily.loadingSummary) {
+      els.rosterGrid.replaceChildren();
+      renderDraftConfirmation(null, []);
+      return;
+    }
+
     if (stage === "intro") {
       const oppositionLabel = STATE.daily.challenge?.opposition?.label ?? "today's opposition";
       const challengeDate = STATE.daily.challenge?.date ?? STATE.daily.summary?.date ?? currentDailyReferenceDateText();
       const matchLabel = dailyCompetition.matchLabel;
-      els.rosterTitle.textContent = "Reveal the first squad";
-      els.rosterSummary.textContent = `One ${matchLabel} against ${oppositionLabel}.`;
-      els.rosterGrid.innerHTML = `
-        <article class="copy-card daily-intro-card">
-          <h3>Four rolls. One ${matchLabel}.</h3>
-          ${dailyRemainingSlotsHtml()}
-          ${STATE.daily.comparison ? `<p>${escapeHtml(STATE.daily.comparison.displayName)} invited you to the ${escapeHtml(challengeDate)} daily. Finish to compare results. ${challengeDate !== currentDailyReferenceDateText() ? "Older games don’t count towards your streak." : ""}</p>` : ""}
-          <ul>
-            <li>Choose one player from each of four squads to complete your XI.</li>
-            <li>Lock each pick to reveal the next squad. Picks are final.</li>
-            <li>Everyone gets the same squads on ${escapeHtml(challengeDate)}.</li>
-            <li>Your first game counts. Practise afterwards.</li>
-          </ul>
-        </article>
-      `;
+      els.rosterTitle.textContent = "Seven players are ready";
+      els.rosterSummary.textContent = `Pick four players, then play one ${matchLabel} against ${oppositionLabel}.`;
+      els.rosterGrid.innerHTML = STATE.daily.comparison ? `<p class="draft-invite">${escapeHtml(STATE.daily.comparison.displayName)} challenged you to the ${escapeHtml(challengeDate)} daily. Finish to compare results.</p>` : "";
+      renderDraftConfirmation(null, []);
       return;
     }
 
     if (stage === "recap") {
-      els.rosterTitle.textContent = "Ready to play";
+      els.rosterTitle.textContent = "Your XI is ready";
       els.rosterSummary.textContent = currentDailyAttemptMode() === "ranked"
-        ? `XI complete. Play the ${dailyCompetition.matchLabel}.`
-        : "Practice game. Results don’t count towards rankings.";
-      els.rosterGrid.innerHTML = `
-        <article class="daily-recap-card">
-          <strong>${escapeHtml(currentDailyAttemptMode() === "ranked" ? "Ranked attempt ready" : "Practice attempt ready")}</strong>
-          <p>${escapeHtml(currentDailyAttemptMode() === "ranked"
-            ? `Ready? Play the ${dailyCompetition.matchLabel}.`
-            : `Play the ${dailyCompetition.matchLabel}. This is a practice game.`)}</p>
-        </article>
-      `;
+        ? "Your first result counts towards the daily leaderboard."
+        : "Practice match";
+      els.rosterGrid.replaceChildren();
+      renderDraftConfirmation(null, []);
       return;
     }
 
     els.rosterTitle.textContent = STATE.daily.currentRoll?.squadLabel ?? "Current squad";
-    els.rosterSummary.textContent = selected
-      ? `${selected.name}: choose a position and lock your pick.`
-      : `Choose a player, then lock your pick.`;
+    els.rosterSummary.textContent = STATE.daily.comparison
+    ? `${STATE.daily.comparison.displayName} challenged you. Finish to compare results.`
+    : "Choose one player. Ratings are hidden.";
 
     if (!players.length) {
       els.rosterGrid.innerHTML = `<div class="placeholder">Loading the next squad...</div>`;
       return;
     }
 
-    els.rosterGrid.innerHTML = dailyRemainingSlotsHtml() + players
+    els.rosterGrid.innerHTML = players
       .map((player) => buildPlayerCardHtml(player, {
         selected: player.id === STATE.daily.pendingPlayerId,
         unavailable: !player.selectable || STATE.daily.loadingAction,
         slotIndexes: player.validSlotIndexes ?? [],
         buttonDataAttr: `data-daily-player-id="${player.id}"`,
-        note: player.selectable ? "Ratings stay hidden in the Daily Challenge." : player.unavailableReason || "Unavailable",
+        note: player.selectable ? "" : "Unavailable for this pick",
       }))
       .join("");
 
-    if (selected) {
-      els.rosterGrid.querySelector(".player-card.selected").insertAdjacentHTML("afterend", `<div class="daily-lock-panel">
-        <strong>${escapeHtml(selected.name)}</strong>
-        ${selected.validSlotIndexes.length === 1 ? `<p>Position: <strong>${dailySlotLabel(selected.validSlotIndexes[0])}</strong></p>` : `<label>Position <select data-daily-position ${STATE.daily.loadingAction ? "disabled" : ""}>
-          ${(selected.validSlotIndexes ?? []).map(index => `<option value="${index}" ${index === STATE.daily.pendingSlotIndex ? "selected" : ""}>${dailySlotLabel(index)}</option>`).join("")}
-        </select></label>`}
-        <button type="button" class="primary" data-daily-lock ${STATE.daily.loadingAction ? "disabled" : ""}>${STATE.daily.loadingAction ? "Locking…" : "Lock selection"}</button>
-        <small>Picks can’t be changed. Lock it to see the next squad.</small>
-      </div>`);
-      els.rosterGrid.querySelector("[data-daily-position]")?.addEventListener("change", event => {
-        STATE.daily.pendingSlotIndex = Number(event.target.value);
-      });
-      els.rosterGrid.querySelector("[data-daily-lock]")?.addEventListener("click", () => {
-        if (!STATE.daily.loadingAction) void lockDailySelection(STATE.daily.pendingSlotIndex);
-      });
-    }
+    renderDraftConfirmation(selected, selected?.validSlotIndexes ?? [], true);
 
     els.rosterGrid.querySelectorAll("[data-daily-player-id]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -4649,7 +4418,7 @@ function renderRoster() {
         renderRoster();
         renderBoard();
         if (nextPlayerId) {
-          focusDailySelectionControls();
+          focusDraftConfirmation();
         } else {
           [...els.rosterGrid.querySelectorAll("[data-daily-player-id]")].find(button => button.dataset.dailyPlayerId === playerId)?.focus({preventScroll: true});
         }
@@ -4679,12 +4448,13 @@ function renderRoster() {
         ? "A player has been locked. Roll another squad to continue."
         : `Roll a ${competition.name} squad to begin.`;
   } else if (selected) {
-    els.rosterSummary.textContent = `${selected.name} is selected. Pick one of the highlighted slots to lock them in.`;
+    els.rosterSummary.textContent = "Choose a player, then lock your pick.";
   } else {
     els.rosterSummary.textContent = `Choose a player, then lock your pick.`;
   }
   els.rosterGrid.dataset.competition = competition.theme;
 
+  renderDraftConfirmation(selected, selected ? availableSlotIndexesForPlayer(selected) : []);
   if (rolling || !players.length) {
     els.rosterGrid.innerHTML = `
       <div class="placeholder">
@@ -4718,7 +4488,7 @@ function renderRoster() {
           ? "Already in your XI."
           : availableSlots.length
             ? currentModeDraftNote()
-            : "No valid slot remains for this player.",
+            : "",
       });
     })
     .join("");
@@ -4729,8 +4499,9 @@ function renderRoster() {
       const nextPlayerId = STATE.selectedPlayerId === playerId ? null : playerId;
       const firstPreview = !STATE.selectedPlayerId && STATE.lineup.size === 0;
       STATE.selectedPlayerId = nextPlayerId;
+      STATE.pendingSlotIndex = nextPlayerId ? availableSlotIndexesForPlayer(STATE.catalog.find(player => player.id === nextPlayerId))[0] : null;
       if (nextPlayerId) {
-        announce("Player selected. Choose a highlighted slot.");
+        announce("Player selected. Confirm your position and lock your pick.");
         if (firstPreview) {
           trackStandardEvent("first_player_viewed", { mode: analyticsModeValue() });
         }
@@ -4738,7 +4509,9 @@ function renderRoster() {
       renderRoster();
       renderBoard();
       if (nextPlayerId) {
-        scrollBuilderTargetIntoView(els.board.closest(".board-panel") ?? els.board);
+        focusDraftConfirmation();
+      } else {
+        els.rosterGrid.querySelector(`[data-player-id="${playerId}"]`)?.focus({preventScroll: true});
       }
     });
   });
@@ -4753,24 +4526,8 @@ function renderBoard() {
     const pendingPlayer = STATE.daily.currentRoll?.players?.find((player) => player.id === STATE.daily.pendingPlayerId) ?? null;
     const lineupMap = currentDailyLineupMap();
 
-    if (stage === "recap") {
-      els.board.innerHTML = `
-        <div class="daily-board">
-          ${dailyBoardGridHtml(lineupMap)}
-        </div>
-      `;
-      return;
-    }
-
-    const targetSlotIndexes = pendingPlayer?.validSlotIndexes ?? [];
-    els.board.innerHTML = `
-      <div class="daily-board">
-        ${dailyBoardGridHtml(lineupMap, targetSlotIndexes)}
-        ${pendingPlayer ? "" : `
-          <div class="placeholder">${stage === "intro" ? "Reveal the first squad to begin." : "Select one player from the current squad to continue."}</div>
-        `}
-      </div>
-    `;
+    const targetSlotIndexes = stage === "recap" ? [] : pendingPlayer?.validSlotIndexes ?? [];
+    els.board.innerHTML = dailyBoardGridHtml(lineupMap, targetSlotIndexes);
 
     els.board.querySelectorAll("[data-daily-slot-index]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -4785,7 +4542,7 @@ function renderBoard() {
         const slotIndex = Number(button.dataset.dailySlotIndex);
         STATE.daily.pendingSlotIndex = slotIndex;
         renderRoster();
-        focusDailySelectionControls();
+        focusDraftConfirmation();
       });
     });
     return;
@@ -4799,7 +4556,7 @@ function renderBoard() {
       ${XI_SLOTS.map((slot, index) => {
         const player = STATE.lineup.get(index) ?? null;
         const canAccept = !rolling && selected ? slotAcceptsPlayer(slot, selected) : false;
-        const canClick = Boolean(selected && !player);
+        const canClick = canAccept && !player;
         return `
           <button
             class="slot ${player ? "filled" : "empty"} ${canAccept && canClick ? "target" : ""} ${canClick && !canAccept ? "ineligible" : ""}"
@@ -4811,7 +4568,7 @@ function renderBoard() {
             ${
               player
                 ? `<span class="slot-name">${escapeHtml(player.name)}</span><span class="slot-sub">${escapeHtml(player.roles[0])}</span>`
-                : `<span class="slot-sub">${selected ? (canAccept ? "Tap to place" : "Not available for this player") : "Waiting for a player"}</span>`
+                : `<span class="slot-sub">${selected ? (canAccept ? "Choose position" : "Unavailable") : "Open"}</span>`
             }
           </button>
         `;
@@ -4819,46 +4576,44 @@ function renderBoard() {
     </div>
   `;
 
-  els.board.querySelectorAll("[data-slot-index]").forEach((button) => {
-    button.addEventListener("click", () => {
-      button.blur();
-      const index = Number(button.dataset.slotIndex);
-      const slot = XI_SLOTS[index];
-      const player = STATE.catalog.find((candidate) => candidate.id === STATE.selectedPlayerId);
-      const valid = button.dataset.slotValid === "true";
-      if (!player || !slot || STATE.lineup.has(index)) return;
-      if (!valid || !slotAcceptsPlayer(slot, player)) {
-        announce(`${player.name} cannot be placed at ${slot.label}. Choose a highlighted slot.`);
-        return;
-      }
-      if (lineupContainsName(player.name)) return;
-
-      const firstPick = STATE.lineup.size === 0;
-      STATE.lineup.set(index, player);
-      if (STATE.lineup.size === XI_SLOTS.length && isChallengeMode()) {
-        const role = challengeLineupLoaded() ? "recipient" : "creator";
-        trackChallengeEvent("challenge_team_completed", { role });
-        if (role === "creator") {
-          trackChallengeEvent("challenge_link_generated", {
-            role,
-            challenge_ref: challengeRefForCode(challengeCodeForLineup(userLineup(), currentChallengePlayableMode())),
-          });
-        }
-      }
-      if (firstPick) {
-        trackStandardEvent("first_pick", { mode: analyticsModeValue() });
-      }
-      trackStandardEvent("player_assigned", { mode: analyticsModeValue() });
-      if (STATE.lineup.size === XI_SLOTS.length) {
-        trackStandardEvent("draft_completed", { mode: analyticsModeValue() });
-      }
-      STATE.selectedPlayerId = null;
-      STATE.currentSquad = null;
-      announce(`${player.name} assigned to ${slot.label}.`);
-      renderAll();
-      scrollBuilderTargetIntoView(els.rollSquad.closest(".controls") ?? els.rollSquad);
-    });
+  els.board.querySelectorAll('[data-slot-valid="true"]').forEach(button => {
+    button.onclick = () => {
+      STATE.pendingSlotIndex = Number(button.dataset.slotIndex);
+      renderDraftConfirmation(selected, availableSlotIndexesForPlayer(selected));
+      focusDraftConfirmation();
+    };
   });
+}
+
+function lockFullDraftSelection(player, index) {
+  const slot = XI_SLOTS[index];
+  if (!slot || !availableSlotIndexesForPlayer(player).includes(index) || lineupContainsName(player.name)) return;
+  const firstPick = STATE.lineup.size === 0;
+  STATE.lineup.set(index, player);
+  if (STATE.lineup.size === XI_SLOTS.length && isChallengeMode()) {
+    const role = challengeLineupLoaded() ? "recipient" : "creator";
+    trackChallengeEvent("challenge_team_completed", { role });
+    if (role === "creator") {
+      trackChallengeEvent("challenge_link_generated", {
+        role,
+        challenge_ref: challengeRefForCode(challengeCodeForLineup(userLineup(), currentChallengePlayableMode())),
+      });
+    }
+  }
+  if (firstPick) {
+    trackStandardEvent("first_pick", { mode: analyticsModeValue() });
+  }
+  trackStandardEvent("player_assigned", { mode: analyticsModeValue() });
+  if (STATE.lineup.size === XI_SLOTS.length) {
+    trackStandardEvent("draft_completed", { mode: analyticsModeValue() });
+  }
+  STATE.selectedPlayerId = null;
+  STATE.currentSquad = null;
+  announce(`${player.name} assigned to ${slot.label}.`);
+  renderAll();
+  focusDraftControl(lineupComplete()
+    ? challengeCreationMode() ? els.copyChallengeLink : els.startSeries
+    : els.rollSquad);
 }
 
 function setChallengeStatus(message) {
@@ -4912,6 +4667,7 @@ function renderChallengePanel() {
       : `${playableModeLabel} mode challenge.`
     : "";
   els.challengeLink.value = url;
+  els.challengeLink.parentElement.hidden = !ready;
   if (!ready || (!loadedChallenge && !generatedLink)) {
     setChallengeStatus("");
   }
@@ -4939,8 +4695,6 @@ function renderSeriesSummary() {
   const resultLoaded = resultSnapshotLoaded();
   const canSendBack = completed && (challengeLineupLoaded() || resultLoaded);
   const sendTarget = currentChallengeSendTarget();
-  const dailyRouteSwitchTarget = dailyPathForCompetition(otherDailyCompetition());
-  const dailyRouteSwitchLabel = currentDailyCompetition() === "worldcup" ? "Play the Ashes daily" : "Play the World Cup daily";
   els.seriesProgress.hidden = dailyChallengeActive();
   els.seriesStatus.hidden = dailyChallengeActive();
   els.seriesProgress.textContent = completed
@@ -4963,18 +4717,30 @@ function renderSeriesSummary() {
   els.sendResultBack.hidden = dailyChallengeActive() || !canSendBack;
   els.sendResultBack.textContent = sendTarget ? `Send result back to ${sendTarget}` : "Send result back";
   const dailyComplete = dailyChallengeActive() && completed;
-  const worldCupDaily = currentDailyCompetition() === "worldcup";
-  els.dailyFullDraft.hidden = !dailyComplete;
-  els.dailyFullDraft.href = worldCupDaily ? "/world-cup" : "/ashes?mode=classic";
-  els.dailyFullDraft.textContent = worldCupDaily ? "Full World Cup Draft" : "Full Ashes Draft";
-  els.dailyQuestionLink.hidden = !dailyComplete;
-  if (els.dailyRouteSwitchSeries) {
-    els.dailyRouteSwitchSeries.hidden = !dailyChallengeActive();
-    els.dailyRouteSwitchSeries.href = dailyRouteSwitchTarget;
-    els.dailyRouteSwitchSeries.classList.toggle("primary", dailyChallengeActive());
-    els.dailyRouteSwitchSeries.classList.toggle("secondary", !dailyChallengeActive());
-    els.dailyRouteSwitchSeries.textContent = dailyRouteSwitchLabel;
+  els.seriesView.dataset.dailyResult = String(dailyComplete);
+  const date = STATE.daily.challenge?.date;
+  els.seriesDate.hidden = !dailyComplete || !date;
+  if (dailyComplete && date) {
+    els.seriesDate.dateTime = date;
+    els.seriesDate.textContent = UK_DATE.format(new Date(`${date}T00:00:00Z`));
   }
+  els.seriesActionsKicker.hidden = dailyComplete;
+  const layout = dailyComplete ? "daily" : "series";
+  if (els.resultTable.dataset.layout !== layout) {
+    els.shareOptions.open = false;
+    els.resultTable.open = !dailyComplete;
+    els.resultTable.dataset.layout = layout;
+  }
+  if (dailyComplete && els.resultTable.parentElement !== els.seriesView) {
+    els.dailyScorecard.after(els.resultTable);
+  } else if (!dailyComplete && els.resultTable.parentElement === els.seriesView) {
+    els.seriesView.querySelector(".season-layout").append(els.resultTable);
+  }
+  els.resultActionsTitle.textContent = dailyComplete ? "Your daily result" : "What next?";
+  els.copyDailyRecap.hidden = !dailyComplete;
+  els.shareResult.classList.toggle("primary", dailyComplete);
+  els.shareResult.classList.toggle("secondary", !dailyComplete);
+  renderDailyResultActions(dailyComplete);
   els.seriesLeaderboard.textContent = STATE.competition === "worldcup" ? "World Cup community picks" : "Community picks";
   if (els.challengeBack) {
     els.challengeBack.hidden = dailyChallengeActive() || !completed || (!challengeLineupLoaded() && !resultLoaded);
@@ -4987,7 +4753,7 @@ function renderSeriesSummary() {
   els.sendResultBack.classList.toggle("primary", canSendBack);
   els.sendResultBack.classList.toggle("secondary", !canSendBack);
   els.shareResult.textContent = dailyComplete
-    ? (typeof navigator.share === "function" ? "Share daily recap" : "Copy daily recap")
+    ? currentDailyAttemptMode() === "ranked" ? "Beat my result" : "Share practice result"
     : primaryShareButtonLabel();
   els.copyLink.textContent = "Copy link";
   els.downloadShare.textContent = "Download image";
@@ -5009,20 +4775,18 @@ function renderSeriesSummary() {
 }
 
 function renderSeriesPanels() {
-  if (!els.seriesFeedKicker || !els.seriesFeedTitle || !els.seriesTableKicker || !els.seriesTableTitle) return;
+  if (!els.seriesFeedKicker || !els.seriesFeedTitle || !els.seriesTableTitle) return;
 
+  els.seriesFeedKicker.hidden = dailyChallengeActive();
   if (dailyChallengeActive()) {
-    els.seriesFeedKicker.textContent = currentDailyCompetition() === "worldcup" ? "Daily ODI result" : "Daily result";
     els.seriesFeedTitle.textContent = currentDailyCompetition() === "worldcup" ? "ODI result" : "Match result";
-    els.seriesTableKicker.textContent = "Community";
-    els.seriesTableTitle.textContent = "Daily results";
+    els.seriesTableTitle.textContent = "Daily leaderboard";
     return;
   }
 
   const isWorldCup = STATE.series?.tournamentType === "worldcup";
   els.seriesFeedKicker.textContent = "Live feed";
   els.seriesFeedTitle.textContent = "Match-by-match results";
-  els.seriesTableKicker.textContent = isWorldCup ? "World Cup results" : "Series table";
   els.seriesTableTitle.textContent = isWorldCup ? "Group standings" : "Final tally";
 }
 
@@ -5041,19 +4805,21 @@ function renderSeriesFeed() {
       const innings = limitedOvers
         ? match.innings.slice(0, 2)
         : match.innings;
-      const metaLabel = limitedOvers
+      const daily = dailyChallengeActive();
+      const metaLabel = daily ? match.venue : limitedOvers
         ? `${match.stageLabel ?? competition.matchLabel}${match.matchNumber ? ` ${match.matchNumber}` : ""}${awayCategory} · ${match.venue}`
         : `${competition.matchLabel} ${match.matchNumber ?? match.testNumber} · ${match.venue}`;
       const worm = matchWormFor(match);
       const chart = worm ? completedWormMarkup(worm, index) : "";
-      return `
+      const archived = !daily && index < visible.length - 1;
+      const card = `
         <article class="match-card ${resultClass}">
           <div class="match-meta">${escapeHtml(metaLabel)}</div>
-          <div class="match-row">
+          ${daily ? "" : `<div class="match-row">
             <span class="match-team">${escapeHtml(homeLabel)}</span>
             <strong class="match-score">${escapeHtml(match.scoreline)}</strong>
             <span class="match-team">${escapeHtml(awayLabel)}</span>
-          </div>
+          </div>`}
           <div class="match-headline">${escapeHtml(match.headline)}</div>
           ${dailyChallengeActive() ? "" : `<div class="match-summary">${escapeHtml(match.summary)}</div>`}
           <div class="innings-grid">
@@ -5062,7 +4828,7 @@ function renderSeriesFeed() {
                 (innings) => `
                   <div class="innings-chip">
                     <span>${escapeHtml(innings.label)}</span>
-                    <strong>${escapeHtml(innings.score)}</strong>
+                    <strong>${escapeHtml(innings.score.replace(/\/10(?=\s|$)/, " all out"))}</strong>
                   </div>
                 `,
               )
@@ -5077,34 +4843,76 @@ function renderSeriesFeed() {
           <div class="box-score">
             <div class="box-team">
               <span class="box-heading">${escapeHtml(homeLabel)}</span>
-              <span>Top bat: ${escapeHtml(match.userBox.batter.name)} ${escapeHtml(String(match.userBox.batter.runs))}</span>
-              <span>Top bowl: ${escapeHtml(match.userBox.bowler.name)} ${escapeHtml(match.userBox.bowler.figures)}</span>
+              <span>${escapeHtml(match.userBox.batter.name)} <strong>${escapeHtml(String(match.userBox.batter.runs))}</strong></span>
+              <span>${escapeHtml(match.userBox.bowler.name)} <strong>${escapeHtml(match.userBox.bowler.figures)}</strong></span>
             </div>
             <div class="box-team">
-              <span class="box-heading">${escapeHtml(awayLabel)}</span>
-              <span>Top bat: ${escapeHtml(match.starBox.batter.name)} ${escapeHtml(String(match.starBox.batter.runs))}</span>
-              <span>Top bowl: ${escapeHtml(match.starBox.bowler.name)} ${escapeHtml(match.starBox.bowler.figures)}</span>
+              <span class="box-heading">${daily ? "Opposition" : escapeHtml(awayLabel)}</span>
+              <span>${escapeHtml(match.starBox.batter.name)} <strong>${escapeHtml(String(match.starBox.batter.runs))}</strong></span>
+              <span>${escapeHtml(match.starBox.bowler.name)} <strong>${escapeHtml(match.starBox.bowler.figures)}</strong></span>
             </div>
           </div>
-          ${
-            match.snapshotOnly
-              ? ""
-              : `
-                <details class="scorecard-toggle">
-                  <summary>Full scorecard</summary>
-                  <div class="scorecard-stack">
-                    ${renderDetailedInnings(match, match.inningsData.user1, limitedOvers ? `${homeLabel} innings` : `${homeLabel} 1st innings`)}
-                    ${renderDetailedInnings(match, match.inningsData.star1, limitedOvers ? `${awayLabel} innings` : `${awayLabel} 1st innings`)}
-                    ${limitedOvers ? "" : renderDetailedInnings(match, match.inningsData.user2, `${homeLabel} 2nd innings`)}
-                    ${limitedOvers ? "" : renderDetailedInnings(match, match.inningsData.star2, `${awayLabel} 2nd innings`)}
-                  </div>
-                </details>
-              `
-          }
+          ${!dailyChallengeActive() && !match.snapshotOnly ? `
+            <details class="scorecard-toggle" data-match-scorecard="${index}">
+              <summary>Full scorecard</summary>
+              <div class="scorecard-stack" data-match-scorecard-body></div>
+            </details>` : ""}
         </article>
       `;
+      return archived ? `<details class="previous-match"><summary>${escapeHtml(metaLabel)} · ${escapeHtml(match.summary)}</summary>${card}</details>` : card;
     })
     .join("");
+}
+
+function renderOpenedScorecard({ target: details }) {
+  if (!(details instanceof HTMLDetailsElement) || !details.open || details.hidden || !details.hasAttribute("data-match-scorecard")) return;
+  const index = Number(details.dataset.matchScorecard);
+  const match = STATE.series?.matches[index];
+  if (!match || index >= STATE.series.revealed || match.snapshotOnly) return;
+
+  const body = details.querySelector("[data-match-scorecard-body]");
+  if (!body || body.hasChildNodes()) return;
+  const homeLabel = match.homeTeam?.label ?? currentSeriesUserLabel();
+  const awayLabel = match.awayTeam?.label ?? currentSeriesOppositionLabel();
+  const limitedOvers = match.format === "limited-overs";
+  const { user1, star1, user2, star2 } = match.inningsData;
+  body.innerHTML = [
+    renderDetailedInnings(match, user1, `${homeLabel} ${limitedOvers ? "innings" : "1st innings"}`),
+    renderDetailedInnings(match, star1, `${awayLabel} ${limitedOvers ? "innings" : "1st innings"}`),
+    ...(limitedOvers ? [] : [
+      renderDetailedInnings(match, user2, `${homeLabel} 2nd innings`),
+      renderDetailedInnings(match, star2, `${awayLabel} 2nd innings`),
+    ]),
+  ].join("");
+}
+
+function renderDailyResultActions(show) {
+  const details = STATE.daily.shareDetails;
+  els.dailyPersonal.hidden = !show;
+  els.dailyNext.hidden = !show;
+  if (!show) return;
+  const entry = STATE.daily.resultsLeaderboard?.entries?.find(row => row.isCurrentUser);
+  const streak = details?.streak;
+  els.dailyPersonal.innerHTML = `
+    ${entry ? `<p><strong>Rank #${entry.rank}</strong> of ${STATE.daily.resultsLeaderboard.entries.length} · ${escapeHtml(entry.margin)}</p>` : ""}
+    ${streak > 0 ? `<p><strong>${streak}-day streak</strong>${details.activities ? ` · ${details.activities.completedCount} of 2 daily games complete` : ""}</p>` : ""}
+    <p><strong>Team rating</strong> · ${escapeHtml(STATE.series.userTeam.overall)} · ${escapeHtml(STATE.series.userTeam.grade)}</p>`;
+  if (!details?.activities) {
+    els.dailyNext.href = "/";
+    els.dailyNext.textContent = "Today’s games";
+    return;
+  }
+  const { ashes, worldcup, questionAnswered, debateAnswered } = details.activities;
+  const nextDaily = ashes !== "complete" && worldcup !== "complete"
+    ? worldcup === "draft" ? "worldcup" : ashes === "draft" ? "ashes" : otherDailyCompetition()
+    : ashes !== "complete" ? "ashes" : worldcup !== "complete" ? "worldcup" : null;
+  const next = nextDaily
+    ? [dailyPathForCompetition(nextDaily), `${details.activities[nextDaily] === "draft" ? "Continue" : "Play"} ${nextDaily === "worldcup" ? "World Cup Daily" : "Ashes Daily"}`]
+    : !questionAnswered ? ["/cricket-quiz", "Play Mystery Cricketer"]
+    : !debateAnswered ? ["/#debate", "Vote in Selection Debate"]
+    : ["/challenge", "Challenge a Friend"];
+  els.dailyNext.href = next[0];
+  els.dailyNext.textContent = next[1];
 }
 
 function renderSeriesTable() {
@@ -5229,7 +5037,7 @@ function renderSeriesReveal() {
   if (!STATE.series || !els.seriesReveal || !els.seriesRevealGrid) return;
   const showReveal = seriesComplete() && (isMemoryMode() || resultSnapshotLoaded());
   els.seriesReveal.hidden = !showReveal;
-  els.seriesReveal.open = showReveal;
+  if (!showReveal) els.seriesReveal.open = false;
 
   if (!showReveal) {
     els.seriesRevealGrid.innerHTML = "";
@@ -5266,9 +5074,19 @@ function renderSeriesReveal() {
   `;
 }
 
+let dailyScorecardMatch = null;
+
 function renderSeries() {
   renderSeriesSummary();
   renderSeriesPanels();
+  const dailyMatch = dailyChallengeActive() && STATE.series?.revealed ? STATE.series.matches[0] : null;
+  if (dailyScorecardMatch !== dailyMatch) {
+    dailyScorecardMatch = dailyMatch;
+    els.dailyScorecard.open = false;
+    els.dailyScorecardBody.replaceChildren();
+  }
+  els.dailyScorecard.hidden = !dailyMatch || Boolean(dailyMatch.snapshotOnly);
+  renderDailyComparison();
   renderSeriesFeed();
   renderSeriesTable();
   renderDailyCommunityPanel();
@@ -5415,8 +5233,8 @@ async function loadDailyRoute(competition) {
     await openDailyChallenge(competition, { autoStart: false });
   } catch (error) {
     console.error("Daily challenge load failed:", error);
-    STATE.daily.unavailableInvite = Boolean(error.unavailableInvite);
-    STATE.daily.loadError = STATE.daily.unavailableInvite
+    STATE.daily.unavailableInvite = Boolean(error.unavailableInvite || error.expiredInvite);
+    STATE.daily.loadError = error.expiredInvite ? error.message : STATE.daily.unavailableInvite
       ? "This result link no longer works. Try today’s challenge instead."
       : "Couldn’t load the game. Your saved picks are safe. Try again.";
   } finally {
@@ -5512,7 +5330,6 @@ function rollSquad() {
     if (frame) {
       animation.label = frame.label;
       els.rosterTitle.textContent = frame.squadLabel;
-      els.currentSquad.textContent = frame.label;
       renderGameMeta();
       renderRoster();
       renderBoard();
@@ -5661,9 +5478,9 @@ function teamBattingRanking(lineup, teamEdge = 0, noiseScale = 18) {
     .sort((a, b) => b.value - a.value);
 }
 
-function buildMatchPlan(lineup) {
+function buildMatchPlan(lineup, drafted = false) {
   return {
-    battingOrder: teamBattingRanking(lineup, 0, 7).map((item) => item.player),
+    battingOrder: drafted ? lineup : teamBattingRanking(lineup, 0, 7).map((item) => item.player),
     bowlingRanks: teamBowlingRanking(lineup, 0, 8),
   };
 }
@@ -6104,9 +5921,9 @@ function testMatchBallBudget(conditions = {}) {
   return 2700 + pitchAdjustment;
 }
 
-function simulateTestMatch(userLineup, starLineup, conditions = {}) {
-  const userPlan = buildMatchPlan(userLineup);
-  const starPlan = buildMatchPlan(starLineup);
+function simulateTestMatch(userLineup, starLineup, conditions = {}, { oppositionDrafted = false } = {}) {
+  const userPlan = buildMatchPlan(userLineup, true);
+  const starPlan = buildMatchPlan(starLineup, oppositionDrafted);
   let remainingMatchBalls = testMatchBallBudget(conditions);
   const user1 = buildBattingScorecard(userLineup, starLineup, 1, conditions, null, 0, {
     battingOrder: userPlan.battingOrder,
@@ -6207,9 +6024,9 @@ function simulateTestMatch(userLineup, starLineup, conditions = {}) {
   };
 }
 
-function simulateLimitedOversMatch(userLineup, starLineup, conditions = {}) {
-  const userPlan = buildMatchPlan(userLineup);
-  const starPlan = buildMatchPlan(starLineup);
+function simulateLimitedOversMatch(userLineup, starLineup, conditions = {}, { userDrafted = true, oppositionDrafted = false } = {}) {
+  const userPlan = buildMatchPlan(userLineup, userDrafted);
+  const starPlan = buildMatchPlan(starLineup, oppositionDrafted);
   const user1 = buildLimitedOversBattingScorecard(userLineup, starLineup, 1, conditions, null, 50, {
     battingOrder: userPlan.battingOrder,
   });
@@ -6277,9 +6094,10 @@ function buildSeries() {
           : "balanced",
     };
 
+    const options = { oppositionDrafted: challengeLineupLoaded() };
     const match = format === "limited-overs"
-      ? simulateLimitedOversMatch(userLine, starLine, conditions)
-      : simulateTestMatch(userLine, starLine, conditions);
+      ? simulateLimitedOversMatch(userLine, starLine, conditions, options)
+      : simulateTestMatch(userLine, starLine, conditions, options);
 
     const outcome = match.result;
 
@@ -6493,8 +6311,9 @@ function replaySeriesMatch(button) {
   beginMatchPlayback(matchIndex, {
     onReveal() {
       const replay = els.seriesFeed.querySelector(`[data-worm-replay="${matchIndex}"]`);
-      const details = replay?.closest("details");
-      if (details) details.open = true;
+      for (let parent = replay?.parentElement; parent && parent !== els.seriesFeed; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      }
       replay?.focus();
     },
   });
@@ -6693,15 +6512,10 @@ function wireControls() {
     });
   };
 
-  els.navToggle.addEventListener("click", () => {
-    toggleSiteNav();
-  });
-  els.navLinkNodes.forEach((link) => {
-    link.addEventListener("click", () => {
-      closeSiteNav();
-    });
-  });
-  window.addEventListener("hashchange", renderSiteNav);
+  renderSiteNav = initSiteNav(els.siteNav, () => ({
+    pageKey: currentPublicPageKey(),
+    leaderboardHref: leaderboardPathForCompetition(STATE.competition),
+  }));
   // Daily card click tracking is owned by initDailyHub().
 
   els.playGame.addEventListener("click", () => {
@@ -6742,6 +6556,7 @@ function wireControls() {
   els.challengeBack.addEventListener("click", startChallengeBack);
   els.seriesNext.addEventListener("click", playNextSeriesMatch);
   els.seriesAll.addEventListener("click", revealAllSeriesMatches);
+  els.seriesView.addEventListener("toggle", renderOpenedScorecard, true);
   els.seriesFeed.addEventListener("click", (event) => {
     const replay = event.target.closest("[data-worm-replay]");
     if (replay) replaySeriesMatch(replay);
@@ -6836,14 +6651,18 @@ function wireControls() {
       loadDailyShareDetails();
     }
   });
-  window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      closeSiteNav();
-    }
-  });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       refreshDailySummaryOnReturn();
+    }
+  });
+  els.copyDailyRecap.addEventListener("click", async () => {
+    try {
+      await prepareDailyInvite();
+      await writeTextToClipboard(formatDailyShare(currentDailyShareRecap()));
+      setShareStatus("Daily recap copied.");
+    } catch {
+      setShareStatus("Could not copy the daily recap.");
     }
   });
   els.shareResult.addEventListener("click", async () => {
@@ -6853,6 +6672,7 @@ function wireControls() {
         await shareChallengeResult("series-actions");
         return;
       }
+      if (dailyChallengeActive()) await prepareDailyInvite();
       const recap = dailyChallengeActive() ? currentDailyShareRecap() : null;
       const text = recap ? formatDailyShare(recap, { includeUrl: false }) : formatShareText();
       const title = recap?.title ?? competitionConfig().title;
@@ -6894,10 +6714,8 @@ function wireControls() {
       }
 
       if (recap) {
-        await writeTextToClipboard(formatDailyShare(recap));
+        await copySeriesLink();
         trackStandardEvent("result_shared", { share_destination: "copy" });
-        setShareStatus("Daily recap copied.");
-        announce("Daily recap copied.");
         return;
       }
 
@@ -6921,6 +6739,7 @@ function wireControls() {
         const url = currentResultUrl() || result.shortUrl || resultUrlForRecord(result);
         openWhatsAppShare(formatChallengeResultShareText(result, url));
       } else {
+        if (dailyChallengeActive()) await prepareDailyInvite();
         openWhatsAppShare(formatShareText());
       }
       trackStandardEvent("result_shared", { share_destination: "whatsapp" });
@@ -6965,67 +6784,7 @@ function wireControls() {
   });
   els.resetBuilder.addEventListener("click", resetBuilder);
 
-  els.feedbackToggle.addEventListener("click", () => {
-    toggleFeedbackPanel();
-  });
-
-  els.feedbackForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
-    const message = els.feedbackMessage.value.trim();
-    const trap = els.feedbackHoneypot.value.trim();
-
-    if (trap) {
-      setFeedbackStatus("Thanks for the feedback.", "success");
-      els.feedbackForm.reset();
-      toggleFeedbackPanel(false);
-      return;
-    }
-
-    if (message.length < 5) {
-      setFeedbackStatus("Please enter a longer message.", "error");
-      return;
-    }
-
-    els.feedbackSubmit.disabled = true;
-    setFeedbackStatus("Sending...", "pending");
-
-    try {
-      const response = await fetch("/api/feedback", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          message,
-          pageUrl: canonicalUrlForCurrentPage(),
-          mode: STATE.mode,
-        }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.ok) {
-        throw new Error(payload.error || "Could not send feedback.");
-      }
-
-      setFeedbackStatus("Thanks. Your message has been sent.", "success");
-      els.feedbackForm.reset();
-      els.feedbackHoneypot.value = "";
-      window.setTimeout(() => {
-        if (els.feedbackStatus?.dataset.kind === "success") {
-          closeFeedbackPanel();
-        }
-      }, 1400);
-    } catch (error) {
-      console.error("Feedback submission failed:", error);
-      setFeedbackStatus(
-        error instanceof Error ? error.message : "Could not send feedback.",
-        "error",
-      );
-    } finally {
-      els.feedbackSubmit.disabled = false;
-    }
-  });
+  initFeedback(() => ({ pageUrl: canonicalUrlForCurrentPage(), mode: STATE.mode }));
 
   if (!STATE.achievementHelpBound) {
     STATE.achievementHelpBound = true;
@@ -7063,9 +6822,9 @@ function wireControls() {
 }
 
 function shareUrl() {
-  if (dailyChallengeActive() && STATE.daily.attempt?.simulationComplete && currentDailyAttemptMode() === "ranked") {
+  if (dailyChallengeActive() && STATE.daily.inviteToken && currentDailyAttemptMode() === "ranked") {
     const url = new URL(dailyPathForCompetition(currentDailyCompetition()), CANONICAL_SITE_ORIGIN);
-    url.searchParams.set("compare", STATE.daily.attempt.id);
+    url.searchParams.set("compare", STATE.daily.inviteToken);
     return url.toString();
   }
   if (STATE.view === "leaderboard" || isLeaderboardPath()) {
@@ -7262,22 +7021,88 @@ function shareScoreText(series = STATE.series) {
 function loadDailyShareDetails() {
   const daily = STATE.daily;
   const date = daily.challenge?.date;
-  if (!dailyChallengeActive() || !date || !daily.result || daily.attempt?.attemptMode !== "ranked") return;
+  if (!dailyChallengeActive() || !date || !daily.result) return;
   if (daily.shareDetailsRequest?.date === date) return;
 
   const request = { date };
   daily.shareDetailsRequest = request;
-  const params = new URLSearchParams({ date, participantId: daily.participantId });
+  const params = new URLSearchParams({ date, participantId: daily.participantId, activities: "1" });
   void getJsonRequest(`/api/daily/share-recap?${params}`)
     .then((details) => {
       if (daily.shareDetailsRequest === request && daily.challenge?.date === date && details.date === date) {
         daily.shareDetails = details;
+        if (daily === STATE.daily && STATE.view === "series" && !matchPlayback) renderDailyResultActions(true);
       }
     })
     .catch(() => {}) // The completed match can still be shared without optional recap details.
     .finally(() => {
       if (daily.shareDetailsRequest === request) daily.shareDetailsRequest = null;
     });
+}
+
+function prepareDailyInvite() {
+  const daily = STATE.daily;
+  if (daily.attempt?.attemptMode !== "ranked" || !daily.attempt.simulationComplete) return Promise.resolve("");
+  if (daily.inviteToken) return Promise.resolve(daily.inviteToken);
+  if (daily.inviteRequest) return daily.inviteRequest;
+  daily.inviteRequest = postJsonRequest("/api/daily/invite", {
+    participantId: daily.participantId, attemptId: daily.attempt.id,
+  }).then(({ token }) => {
+    if (!token) throw new Error("Invite link unavailable.");
+    daily.inviteToken = token;
+    return token;
+  }).finally(() => { daily.inviteRequest = null; });
+  return daily.inviteRequest;
+}
+
+function loadDailyComparison() {
+  const daily = STATE.daily;
+  if (!daily.comparison?.reference || daily.comparisonResultRequest || daily.comparisonResult) return;
+  daily.comparisonResultRequest = postJsonRequest("/api/daily/comparison", {
+    id: daily.comparison.reference, participantId: daily.participantId,
+  }).then(({ comparison }) => {
+    daily.comparisonResult = comparison;
+  }).catch(() => {
+    daily.comparisonResult = { error: true };
+  }).finally(() => {
+    daily.comparisonResultRequest = null;
+    if (daily === STATE.daily && !matchPlayback) renderDailyComparison();
+  });
+}
+
+function renderDailyComparison() {
+  const panel = els.dailyFriendComparison;
+  const result = STATE.daily.comparisonResult;
+  panel.hidden = !dailyChallengeActive() || !STATE.daily.attempt?.simulationComplete || !STATE.daily.comparison || STATE.view !== "series" || Boolean(matchPlayback);
+  if (panel.hidden) return;
+  if (!result || result.error) {
+    panel.innerHTML = result?.error
+      ? '<h2>Friend comparison</h2><p>Could not load the comparison.</p><button class="secondary" type="button">Retry comparison</button>'
+      : '<p role="status">Loading friend comparison…</p>';
+    const retry = panel.querySelector("button");
+    if (retry) retry.onclick = () => {
+      STATE.daily.comparisonResult = null;
+      loadDailyComparison();
+      renderDailyComparison();
+    };
+    return;
+  }
+  if (result.sameResult) {
+    panel.innerHTML = "<h2>Your shared result</h2><p>Send this invite to a friend to compare your matches.</p>";
+    return;
+  }
+  const entries = [[result.displayName, result.challenger], ["You", result.recipient]];
+  panel.innerHTML = `<h2>Friend comparison</h2><p class="comparison-date">${escapeHtml(result.date)} · Same daily challenge</p>
+    <div class="friend-comparison-grid">${entries.map(([name, entry]) => `<article>
+      <h3>${escapeHtml(name)}</h3>
+      <p><strong>${escapeHtml(entry.margin ?? "Match complete")}</strong></p>
+      ${entry.rating === null ? "" : `<p>Team rating · ${escapeHtml(entry.rating)}</p>`}
+      <dl>${entry.innings.map(({ label, score }) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(score)}</dd></div>`).join("")}</dl>
+    </article>`).join("")}</div>
+    <details><summary>Compare drafted XIs</summary><div class="friend-comparison-grid">
+      ${entries.map(([name, entry]) => `<article><h3>${escapeHtml(name)}</h3><ol>
+        ${entry.xi.map(player => `<li>${escapeHtml(player)}</li>`).join("")}</ol></article>`).join("")}
+    </div></details>`;
 }
 
 function currentDailyShareRecap() {
@@ -7295,49 +7120,37 @@ function currentDailyShareRecap() {
 async function createDailyShareFile(recap) {
   const canvas = document.createElement("canvas");
   canvas.width = 880;
-  canvas.height = 256 + recap.rows.length * 72;
+  canvas.height = 700;
   const { width, height } = canvas;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  const worldCup = currentDailyCompetition() === "worldcup";
+  const brand = worldCup ? "#b9d9ff" : "#efd486";
+  const game = worldCup ? "World Cup Daily · ODI" : "Ashes Daily · Test";
+  const match = STATE.series?.matches?.[0];
+  const outcome = dailyShareOutcome(match, currentDailyCompetition());
+  const worm = matchWormFor(match);
 
-  const background = ctx.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, "#183b2a");
-  background.addColorStop(1, "#081b14");
-  ctx.fillStyle = background;
+  ctx.fillStyle = worldCup ? "#142e59" : "#143729";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#627157";
-  roundRectPath(ctx, 20, 20, width - 40, height - 40, 22);
-  ctx.stroke();
-
+  ctx.fillStyle = brand;
+  ctx.font = "700 25px Inter, system-ui";
+  ctx.fillText(`Ashes 5-0  /  ${game}`, 44, 62);
   ctx.fillStyle = "#fff9e9";
-  fitCanvasText(ctx, recap.title, width - 100, 64, 48, 800, "Oswald, system-ui");
-  ctx.fillText(recap.title, 48, 104);
-  ctx.fillStyle = "#efd486";
-  fitCanvasText(ctx, recap.subtitle, width - 100, 25, 18, 700, "Inter, system-ui");
-  ctx.fillText(recap.subtitle, 48, 146);
+  ctx.font = "700 24px Inter, system-ui";
+  ctx.fillText(STATE.daily.challenge?.date ?? currentDailyReferenceDateText(), 44, 105);
+  fitCanvasText(ctx, outcome, width - 88, 62, 34, 700, "Oswald, system-ui");
+  ctx.fillText(outcome, 44, 176);
+  ctx.fillStyle = worldCup ? "#eef4ff" : "#f5f0e4";
+  roundRectPath(ctx, 44, 211, width - 88, 366, 17);
+  ctx.fill();
+  if (worm) drawShareWorm(ctx, worm, { left: 65, top: 235, width: width - 130, height: 324, worldCup });
 
-  recap.rows.forEach(({ label, value }, index) => {
-    const y = 176 + index * 72;
-    ctx.fillStyle = "#f5f0dd";
-    roundRectPath(ctx, 48, y, width - 96, 58, 12);
-    ctx.fill();
-    ctx.fillStyle = "#143b28";
-    fitCanvasText(ctx, label, 305, 27, 20, 800, "Inter, system-ui");
-    ctx.fillText(label, 66, y + 38);
-    ctx.textAlign = "right";
-    fitCanvasText(ctx, value, width - 445, 31, 21, 800, "Inter, system-ui");
-    ctx.fillText(value, width - 66, y + 39);
-    ctx.textAlign = "left";
-  });
-
-  const domain = new URL(CANONICAL_SITE_ORIGIN).hostname;
-  ctx.fillStyle = "#efd486";
-  fitCanvasText(ctx, recap.prompt, 450, 24, 17, 700, "Inter, system-ui");
-  ctx.fillText(recap.prompt, 48, height - 48);
+  ctx.fillStyle = brand;
+  ctx.font = "700 25px Inter, system-ui";
+  ctx.fillText(currentDailyAttemptMode() === "ranked" ? "Can you beat my result?" : "Try the daily challenge", 44, height - 62);
   ctx.textAlign = "right";
-  fitCanvasText(ctx, domain, 270, 23, 17, 600, "Inter, system-ui");
-  ctx.fillText(domain, width - 48, height - 48);
-
+  ctx.fillText(new URL(CANONICAL_SITE_ORIGIN).hostname, width - 44, height - 62);
   const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
   return blob ? new File([blob], recap.fileName, { type: "image/png" }) : null;
 }
@@ -7553,7 +7366,7 @@ async function createSeriesShareFile(series, shareContext) {
   ctx.fillText("Play at ashes-5-0.co.uk", 80, height - 82);
 
   ctx.fillStyle = palette.muted;
-  fitCanvasText(ctx, "ashes-5-0.co.uk", 300, 18, 13, 600, "Roboto Mono");
+  fitCanvasText(ctx, "ashes-5-0.co.uk", 300, 18, 13, 600, "monospace");
   ctx.fillText("ashes-5-0.co.uk", 80, height - 52);
 
   const blob = await new Promise((resolve, reject) => {
@@ -7662,7 +7475,7 @@ async function createChallengeResultShareFile(result) {
   ctx.fillText(score, width / 2 - scoreWidth / 2, 455);
 
   ctx.fillStyle = "rgba(248,248,248,0.76)";
-  fitCanvasText(ctx, "Five-Test series score", 260, 18, 12, 600, "Roboto Mono");
+  fitCanvasText(ctx, "Five-Test series score", 260, 18, 12, 600, "monospace");
   const labelWidth = ctx.measureText("Five-Test series score").width;
   ctx.fillText("Five-Test series score", width / 2 - labelWidth / 2, 486);
 
@@ -7688,7 +7501,7 @@ async function createChallengeResultShareFile(result) {
     ctx.fillText(match.summary, x + 18, y + 72);
 
     ctx.fillStyle = "rgba(248,248,248,0.72)";
-    fitCanvasText(ctx, match.venue, 184, 13, 10, 600, "Roboto Mono");
+    fitCanvasText(ctx, match.venue, 184, 13, 10, 600, "monospace");
     ctx.fillText(match.venue, x + 18, y + 98);
   });
 
@@ -7710,7 +7523,7 @@ async function createChallengeResultShareFile(result) {
   ctx.fillText(playerOfSeries, 104, 852);
 
   ctx.fillStyle = "#5f5d56";
-  fitCanvasText(ctx, "ashes-5-0.co.uk", 260, 18, 12, 600, "Roboto Mono");
+  fitCanvasText(ctx, "ashes-5-0.co.uk", 260, 18, 12, 600, "monospace");
   ctx.fillText("ashes-5-0.co.uk", 104, 884);
 
   const blob = await new Promise((resolve, reject) => {
@@ -7836,6 +7649,7 @@ async function ensureSeriesShareAsset() {
 }
 
 async function copySeriesLink() {
+  if (dailyChallengeActive()) await prepareDailyInvite();
   const url = shareUrl();
   await writeTextToClipboard(url);
   setShareStatus("Link copied.");
@@ -8035,6 +7849,14 @@ function formatShareText() {
 
 function init() {
   bindElements();
+  const compactBoard = window.matchMedia("(max-width: 850px)");
+  const roster = els.rosterGrid.parentElement;
+  const updateBoardLayout = () => {
+    els.boardPanel.open = !compactBoard.matches;
+    (compactBoard.matches ? els.gameView : roster).append(els.draftConfirm);
+  };
+  updateBoardLayout();
+  compactBoard.addEventListener("change", updateBoardLayout);
   resetSubmissionState();
   STATE.daily.participantId = loadOrCreateDailyParticipantId();
   const routeType = String(BOOTSTRAP?.route?.type ?? "").trim();
@@ -8228,14 +8050,6 @@ function init() {
   if (currentPageKey === "home") {
     initDailyHub({ root: els.homeView, participantId: STATE.daily.participantId, track: trackStandardEvent });
     initRetention({ root: els.homeView, participantId: STATE.daily.participantId, track: trackEvent });
-  } else if (["ashes", "worldCup"].includes(currentPageKey ?? "")) {
-    const summaryCompetition = currentPageKey === "worldCup" ? "worldcup" : "ashes";
-    const onDailyRoute = routeType === "daily" || currentPageKey === "daily" || routeType === "world-cup-daily" || currentPageKey === "worldCupDaily";
-    if (!onDailyRoute) {
-      void loadDailySummary({ competition: summaryCompetition }).catch((error) => {
-        console.error("Daily summary preload failed:", error);
-      });
-    }
   }
   document.body.classList.add("app-ready");
 }

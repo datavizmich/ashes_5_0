@@ -50,6 +50,25 @@ test("team bowling metric improves when the all-rounder is a genuine bowling opt
   assert.ok(teamMetricsFromLineup(strongAllRounder).bowling > teamMetricsFromLineup(weakAllRounder).bowling);
 });
 
+test("draft slots set the batting order in each Test and ODI innings", () => {
+  const draft = buildBalancedLineup();
+  // A strong number five would outrank number four in the automatic order.
+  draft[4].batting = 99;
+  const opposition = buildBalancedLineup();
+  const names = draft.map(player => player.name);
+  for (const simulate of [buildSingleTestSeries, buildSingleLimitedOversMatch]) {
+    const result = simulate(draft, opposition, {}, "batting-slots").matches[0];
+    const previous = simulate(draft, opposition, {}, "batting-slots", { useDraftOrder: false }).matches[0];
+    for (const key of ["user1", "user2"]) {
+      if (!result.inningsData[key]?.batting.batters.length) continue;
+      assert.deepEqual(result.inningsData[key].batting.batters.map(player => player.name), names);
+    }
+    assert.notDeepEqual(previous.inningsData.user1.batting.batters.map(player => player.name), names);
+    assert.deepEqual(result.inningsData.star1.batting.batters.map(player => player.name),
+      previous.inningsData.star1.batting.batters.map(player => player.name));
+  }
+});
+
 test("limited-overs bowling figures reconcile to each innings total", () => {
   const result = buildSingleLimitedOversMatch(
     buildBalancedLineup({ allRounderBowling: 82 }),

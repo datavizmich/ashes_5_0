@@ -47,7 +47,7 @@ function chartMarkup(worm, axes, completed) {
   const breaks = worm.odi ? "" : worm.innings.slice(1).map((innings, index) => `
     <g data-worm-break="${index + 1}" visibility="${completed ? "visible" : "hidden"}">
       <line class="worm-break" x1="${x(innings.x)}" x2="${x(innings.x)}" y1="${PLOT.top}" y2="${PLOT.bottom}"/>
-      <text x="${x(innings.x) + 3}" y="13">${index + 2}</text>
+      <text x="${x(innings.x) + 3}" y="13">Inn ${index + 2}</text>
     </g>
   `).join("");
   const target = worm.odi && worm.chase ? `
@@ -94,8 +94,8 @@ export function completedWormMarkup(worm, matchIndex) {
     <figure class="match-worm completed-worm">
       <div class="worm-legend">${sideLabel(worm, 0)}${sideLabel(worm, 1)}</div>
       ${chartMarkup(worm, chartAxes(worm), true)}
-      <figcaption>Progression reconstructed from the scorecard.</figcaption>
-      <button type="button" class="secondary worm-button" data-worm-replay="${matchIndex}">Replay simulation</button>
+      <figcaption>Reconstructed from the scorecard.</figcaption>
+      <button type="button" class="secondary worm-button" data-worm-replay="${matchIndex}">Replay match</button>
     </figure>
   `;
 }
@@ -108,7 +108,7 @@ function liveScore(worm, side, frame) {
   const entries = worm.innings.slice(0, frame.index + 1).filter((innings) => innings.side === side);
   const score = entries.map((innings) => {
     if (innings === current && !frame.closed) return `${frame.runs}/${frame.wickets}`;
-    return `${innings.runs}/${innings.wickets}${innings.declared ? "d" : ""}`;
+    return innings.wickets === 10 ? `${innings.runs} all out` : `${innings.runs}/${innings.wickets}${innings.declared ? "d" : ""}`;
   }).join(" & ");
   const balls = current.side === side ? Math.floor(frame.ball) : entries.at(-1).balls;
   return { score, overs: worm.odi ? `${formatWormOvers(balls)} ov` : "" };
@@ -181,7 +181,7 @@ export function playMatchWorm(root, worm, { title, duration, skipRemaining, onFi
       }
     });
     if (time > emphasisUntil) markers[lastMarker]?.classList.remove("worm-wicket-new");
-    setText(status, wormMatchStatus(worm, frame));
+    setText(status, `${!worm.odi && !frame.complete ? `Innings ${frame.index + 1} · ` : ""}${wormMatchStatus(worm, frame)}`);
   }
 
   function cancel() {
@@ -224,4 +224,54 @@ export function playMatchWorm(root, worm, { title, duration, skipRemaining, onFi
   render(wormPlaybackFrame(plan, 0), 0);
   raf = requestAnimationFrame(tick);
   return { cancel, focus: () => skip.focus({ preventScroll: true }) };
+}
+
+
+export function drawShareWorm(ctx, worm, { left, top, width, height, worldCup }) {
+  const axes = chartAxes(worm);
+  const colors = worldCup ? ["#194c86", "#8a4a21"] : ["#825300", "#275469"];
+  const x = ball => left + 57 + (axes.x(ball) - PLOT.left) / (PLOT.right - PLOT.left) * (width - 84);
+  const y = runs => top + height - 54 - runs / axes.yMax * (height - 117);
+  ctx.font = "700 21px Inter, system-ui";
+  colors.forEach((color, side) => {
+    ctx.fillStyle = color;
+    ctx.fillText(`${side ? "Opposition" : "Your XI"} · ${worm.totals[side]}`, left + 57 + side * width / 2, top + 19);
+  });
+  ctx.font = "18px Inter, system-ui";
+  ctx.fillStyle = "#42564f";
+  ctx.fillText(worm.odi ? "Overs" : "Match overs", left + width / 2 - 49, top + height - 8);
+  ctx.strokeStyle = "#c9cec4";
+  ctx.lineWidth = 1;
+  for (let runs = 0; runs <= axes.yMax; runs += axes.step) {
+    ctx.fillText(String(runs), left, y(runs) + 5);
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(runs));
+    ctx.lineTo(x(axes.xMax * 6), y(runs));
+    ctx.stroke();
+  }
+  for (let over = 0; over <= axes.xMax; over += axes.overStep) {
+    ctx.fillText(String(over), x(over * 6) - 10, y(0) + 25);
+  }
+  if (!worm.odi) {
+    worm.innings.slice(1).forEach((innings, index) => {
+      ctx.fillText(`Inn ${index + 2}`, x(innings.x) + 4, y(axes.yMax) - 8);
+      ctx.beginPath();
+      ctx.moveTo(x(innings.x), y(axes.yMax));
+      ctx.lineTo(x(innings.x), y(0));
+      ctx.stroke();
+    });
+  }
+  worm.paths.forEach((points, side) => {
+    ctx.strokeStyle = colors[side];
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    points.forEach((point, index) => index ? ctx.lineTo(x(point.x), y(point.y)) : ctx.moveTo(x(point.x), y(point.y)));
+    ctx.stroke();
+  });
+  worm.markers.forEach(marker => {
+    ctx.fillStyle = colors[marker.side];
+    ctx.beginPath();
+    ctx.arc(x(marker.x), y(marker.y), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
 }

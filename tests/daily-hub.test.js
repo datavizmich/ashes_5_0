@@ -26,8 +26,8 @@ test("status requests stay read-only and use separate competition endpoints", as
     return {ok: true, json: async () => ({ok: true, challenge: {id: url, date: "2026-10-02"}})};
   };
   const results = await Promise.all(DAILY_GAMES.map(game => fetchDailySummary(game, "participant", mockFetch)));
-  assert.equal(urls[0], "/api/daily/current?participantId=participant");
-  assert.equal(urls[1], "/api/world-cup/daily/current?participantId=participant");
+  assert.equal(urls[0], "/api/daily/current?view=status&participantId=participant");
+  assert.equal(urls[1], "/api/world-cup/daily/current?view=status&participantId=participant");
   assert.notEqual(results[0].id, results[1].id);
 });
 test("one failing status request does not discard the other game's status", async () => {

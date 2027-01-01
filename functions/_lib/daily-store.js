@@ -160,11 +160,11 @@ export async function fetchDailyAttemptById(db, attemptId) {
   return buildDailyAttemptRecord(row);
 }
 
-export async function fetchRankedDailyAttemptByParticipant(db, challengeId, participantId) {
+export async function fetchRankedDailyAttemptByParticipant(db, challengeId, participantId, { includeResult = true } = {}) {
   const row = await db
     .prepare(
       `SELECT id, challenge_id, participant_id, attempt_mode, submission_key, display_name, current_roll_number,
-              draft_complete, simulation_complete, hidden_from_public, hidden_reason, result_json,
+              draft_complete, simulation_complete, hidden_from_public, hidden_reason, ${includeResult ? "result_json" : "NULL AS result_json"},
               created_at, updated_at, completed_at, hidden_at
        FROM daily_attempts
        WHERE challenge_id = ?1 AND participant_id = ?2 AND attempt_mode = 'ranked'`,
@@ -255,7 +255,7 @@ export async function updateDailyAttemptDisplayName(db, attemptId, displayName, 
       `UPDATE daily_attempts
        SET display_name = ?2,
            updated_at = ?3
-       WHERE id = ?1`,
+       WHERE id = ?1 AND simulation_complete = 0`,
     )
     .bind(attemptId, displayName ?? "", updatedAt)
     .run();
@@ -274,18 +274,32 @@ export async function updateDailyAttemptProgress(db, attemptId, currentRollNumbe
     .run();
 }
 
-export async function saveDailyAttemptResult(db, attemptId, result, updatedAt) {
+export async function saveDailyAttemptResult(db, attemptId, result, updatedAt, displayName = null) {
   await db
     .prepare(
       `UPDATE daily_attempts
        SET simulation_complete = 1,
            result_json = ?2,
            updated_at = ?3,
-           completed_at = ?3
-       WHERE id = ?1`,
+           completed_at = ?3,
+           display_name = COALESCE(?4, display_name)
+       WHERE id = ?1 AND simulation_complete = 0`,
     )
-    .bind(attemptId, JSON.stringify(result), updatedAt)
+    .bind(attemptId, JSON.stringify(result), updatedAt, displayName)
     .run();
+}
+
+export async function rankedDailyUsesDraftOrder(db, challengeId) {
+  // Old results did not record a batting-order policy. Keep the same rules for
+  // everyone on a daily that was already ranked when the order changed.
+  const row = await db.prepare(`
+    SELECT CASE WHEN json_valid(result_json)
+      THEN json_extract(result_json, '$.draftBattingOrder') END AS draft_order
+    FROM daily_attempts
+    WHERE challenge_id = ?1 AND attempt_mode = 'ranked' AND draft_complete = 1 AND simulation_complete = 1
+    LIMIT 1
+  `).bind(challengeId).first();
+  return !row || row.draft_order === 1;
 }
 
 export async function listCompletedRankedDailyAttempts(db, challengeId) {

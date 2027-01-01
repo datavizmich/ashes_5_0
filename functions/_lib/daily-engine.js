@@ -185,7 +185,7 @@ export function createDailyAttemptHelpers({
     return response;
   }
 
-  function buildDailySimulationResult(definition, selections) {
+  function buildDailySimulationResult(definition, selections, { useDraftOrder = true } = {}) {
     const completedXI = buildCompletedXiPayload(definition, selections);
     const oppositionLineup = getDailyOppositionPlayers(definition);
     const seed = [
@@ -195,7 +195,8 @@ export function createDailyAttemptHelpers({
       definition.conditions.venueLabel,
     ].join("|");
 
-    return buildSimulation(completedXI, oppositionLineup, definition.conditions, seed);
+    const result = buildSimulation(completedXI, oppositionLineup, definition.conditions, seed, { useDraftOrder });
+    return { ...result, draftBattingOrder: useDraftOrder };
   }
 
   function assertSelectableDailyPlayer(definition, selections, rollNumber, selectedPlayerId, slotIndex = null) {

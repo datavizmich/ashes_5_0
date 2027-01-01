@@ -9,6 +9,8 @@ import { onRequestGet as aboutRoute } from "../functions/about.js";
 import { onRequestGet as ashesRoute } from "../functions/ashes.js";
 import { onRequestGet as challengeLandingRoute } from "../functions/challenge.js";
 import { onRequestGet as shortChallengeRoute } from "../functions/c/[id].js";
+import { onRequestGet as quizRoute } from "../functions/cricket-quiz.js";
+import { onRequestGet as quizArchiveRoute } from "../functions/cricket-quiz/archive.js";
 import { onRequestGet as dailyRoute } from "../functions/daily.js";
 import { onRequestGet as feedbackRoute } from "../functions/feedback.js";
 import { onRequestGet as homeRoute } from "../functions/index.js";
@@ -34,6 +36,8 @@ const ROUTE_HANDLERS = {
   home: homeRoute,
   ashes: ashesRoute,
   daily: dailyRoute,
+  cricketQuiz: quizRoute,
+  cricketQuizArchive: quizArchiveRoute,
   challenge: challengeLandingRoute,
   leaderboard: leaderboardRoute,
   worldCupDaily: worldCupDailyRoute,
@@ -97,7 +101,7 @@ function stripTags(value) {
 }
 
 function extractTitle(html) {
-  return html.match(/<title>([\s\S]*?)<\/title>/iu)?.[1] ?? "";
+  return html.match(/<title>([\s\S]*?)<\/title>/iu)?.[1]?.replaceAll("&amp;", "&") ?? "";
 }
 
 function extractMeta(html, attribute, key) {
@@ -105,7 +109,7 @@ function extractMeta(html, attribute, key) {
     `<meta\\s+${attribute}="${key}"\\s+content="([^"]*)"\\s*/?>`,
     "iu",
   );
-  return html.match(pattern)?.[1] ?? "";
+  return html.match(pattern)?.[1]?.replaceAll("&amp;", "&") ?? "";
 }
 
 function extractCanonical(html) {
@@ -209,7 +213,18 @@ test("secondary routes expose only one visible home control at the top", async (
 
 test("current homepage assets are versioned and daily routes retain bootstrap data", async () => {
   const home = await renderRoute(homeRoute, "/");
-  assert.match(home.html, /src="\/app\.js\?v=[^"]+"/u);
+  assert.match(home.html, /src="\/ui\/public-page\.js\?v=[^"]+"/u);
+  assert.doesNotMatch(home.html, /src="\/app\.js/u);
+  for (const [handler, path] of [[aboutRoute, "/about"], [howToPlayRoute, "/how-to-play"], [feedbackRoute, "/feedback"]]) {
+    const { html } = await renderRoute(handler, path);
+    assert.match(html, /src="\/ui\/public-page\.js/u);
+    assert.match(html, /data-home-squads-label>Ashes squads</u);
+    assert.doesNotMatch(html, /src="\/app\.js/u);
+  }
+  for (const param of ["c", "challenge", "r"]) {
+    const legacy = await renderRoute(homeRoute, `/?${param}=saved-game`);
+    assert.match(legacy.html, /src="\/app\.js\?v=[^"]+"/u);
+  }
   assert.match(home.html, /href="\/styles\.css\?v=[^"]+"/u);
   assert.doesNotMatch(home.html, /00:00 UTC/u);
   assert.match(home.html, /data-recent-record="ashes"/u);
@@ -233,7 +248,7 @@ test("challenge landing explains the friend flow in initial HTML", async () => {
   const { html } = await renderRoute(challengeLandingRoute, "/challenge");
 
   assert.equal(extractTitle(html), PUBLIC_PAGE_DEFS.challenge.title);
-  assert.equal(extractH1Text(html), "Build an Ashes XI and challenge a friend");
+  assert.equal(extractH1Text(html), "Challenge a Friend");
   assert.match(html, /data-challenge-mode/u);
   assert.match(html, /<option value="classic">Classic<\/option>/u);
   assert.match(html, /<option value="memory">Memory<\/option>/u);
@@ -258,7 +273,7 @@ test("world cup daily route includes stable explanatory content and ODI language
   const { html } = await renderRoute(worldCupDailyRoute, "/world-cup/daily");
 
   assert.equal(extractTitle(html), PUBLIC_PAGE_DEFS.worldCupDaily.title);
-  assert.equal(extractH1Text(html), "Play today's shared World Cup XI challenge");
+  assert.equal(extractH1Text(html), "World Cup Daily");
   assert.match(html, /4 historic World Cup squads appear one at a time\./u);
   assert.match(html, /One ODI decides it/u);
   assert.match(html, /href="\/daily"/u);

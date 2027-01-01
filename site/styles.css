@@ -1,3 +1,24 @@
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Oswald";
+  src: url("/fonts/oswald-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --bg: #123524;
@@ -30,7 +51,7 @@
   --draw: #6b7280;
   --shadow: 0 22px 50px rgba(0, 0, 0, 0.25);
   --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.14);
-  --score-font: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --score-font: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -1119,21 +1140,6 @@ body[data-competition="worldcup"] [data-home-challenge] {
   min-width: 0;
 }
 
-.daily-name-inline-card {
-  display: grid;
-  gap: 0.55rem;
-}
-
-.daily-name-inline-card .challenge-name-control {
-  max-width: none;
-}
-
-.daily-name-inline-note {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
 .draft-meter {
   position: static;
   z-index: 1;
@@ -1224,12 +1230,7 @@ body[data-competition="worldcup"] [data-home-challenge] {
   margin-bottom: 0.5rem;
 }
 
-.game-meta {
-  margin-bottom: 1rem;
-  padding: 0.75rem 0.9rem;
-}
-
-.game-meta .meta-badges {
+.meta-badges {
   justify-content: flex-start;
 }
 
@@ -2619,23 +2620,266 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .daily-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
 .daily-week span { text-align: center; padding: .6rem .1rem; background: #e2e2d7; border-radius: .4rem; font-size: .8rem; }
 .daily-week [data-completed="true"] { background: #184b34; color: white; font-weight: 700; }
-.daily-needed, .daily-lock-panel { grid-column: 1 / -1; }
-.daily-needed { padding: .8rem; border: 1px solid currentColor; border-radius: .5rem; line-height: 1.6; }
-.daily-lock-panel { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 1rem; padding: 1rem; border: 2px solid #e6bd45; border-radius: .75rem; }
-.daily-lock-panel small { min-width: 0; overflow-wrap: anywhere; }
-.daily-lock-panel select, .daily-lock-panel button { min-height: 48px; }
 .daily-podium { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin: 1rem 0; }
 .daily-podium article { display: flex; flex-direction: column; gap: .5rem; }
 .daily-your-result { outline: 2px solid #c69c2c; outline-offset: -2px; font-weight: 700; }
 .daily-full-results summary { cursor: pointer; padding: 1rem 0; font-weight: 700; }
 .daily-results-scroll { overflow: auto; max-height: 32rem; }
-.daily-comparison { padding: 1rem; border: 2px solid #c69c2c; border-radius: .75rem; margin-bottom: 1rem; }
-@media (max-width: 760px) {
-  .daily-lock-panel { align-items: stretch; flex-direction: column; }
-  .daily-lock-panel label, .daily-lock-panel select, .daily-lock-panel button { width: 100%; }
-}
 .share-options { align-self: start; }
 .share-options summary, .ranking-help summary { cursor: pointer; padding: .8rem; font-weight: 700; }
 .share-options[open] { flex-basis: 100%; }
 .share-options .controls { padding: .5rem 0; }
-.daily-lock-panel p { margin: 0; }
+
+/* Compact draft layouts share the same player and position controls. */
+.draft-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .55rem;
+  margin: .45rem 0 .65rem;
+}
+.draft-header .hero-title {
+  max-width: none;
+  font-size: clamp(1.9rem, 4.4vw, 3.35rem);
+  line-height: 1.05;
+}
+.draft-header .eyebrow { margin-bottom: .25rem; }
+.draft-header-side { text-align: right; font-size: .82rem; }
+.draft-progress {
+  display: flex;
+  align-items: center;
+  gap: clamp(.55rem, 2vw, 1.5rem);
+  padding: .55rem .75rem;
+  margin-bottom: .65rem;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.19);
+  border-radius: .65rem;
+  font-size: .9rem;
+}
+.draft-steps { display: flex; flex: 1; gap: 4px; }
+.draft-steps span { flex: 1; min-width: 0; height: .36rem; border-radius: 1rem; background: rgba(255,255,255,.38); }
+.draft-steps [data-step="locked"] { background: #d0e7be; }
+.draft-steps [data-step="current"] { background: var(--accent); }
+.draft-loading { padding: 1rem; border: 1px solid rgba(255,255,255,.22); border-radius: .7rem; }
+.draft-loading > p { margin: 0; }
+.game-view[data-draft-stage="intro"] { min-height: 35rem; }
+.game-view[data-draft-stage="intro"] .draft-header-side { min-height: 3.75rem; }
+@media (max-width: 850px) {
+  .game-view[data-draft-stage="intro"] { min-height: 29rem; }
+}
+.draft-actions { margin: 0 0 .65rem; }
+.draft-actions:has(> :not([hidden])) > button { min-height: 44px; border-radius: .65rem; }
+.draft-actions:not(:has(> :not([hidden]))) { display: none; }
+.game-view .content { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: .7rem; }
+.game-view .panel { padding: clamp(.65rem, 1.5vw, 1rem); }
+.game-view .panel-header { gap: .35rem .75rem; margin-bottom: .55rem; align-items: start; }
+.game-view .panel-kicker { color: #674800; margin-bottom: .3rem; }
+body[data-competition="worldcup"] .game-view .panel-kicker { color: #234d78; }
+.game-view .panel-subtitle { font-size: .84rem; }
+.draft-needed:not(:empty) {
+  padding-bottom: .5rem;
+  margin-bottom: .55rem;
+  border-bottom: 1px solid rgba(31,31,31,.15);
+  font-size: .8rem;
+}
+.draft-needed ul { list-style: none; display: flex; flex-wrap: wrap; gap: .22rem .35rem; padding: 0; margin: .25rem 0 0; }
+.draft-needed li { padding: .18rem .4rem; border-radius: .3rem; background: rgba(31,31,31,.07); }
+.game-view .roster-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem; }
+.game-view .player-card {
+  min-height: 65px;
+  padding: .45rem .55rem;
+  gap: .16rem;
+  border-radius: .55rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.game-view .player-name { font-size: .94rem; }
+.game-view .player-role, .game-view .player-meta, .game-view .player-note { font-size: .76rem; color: #46554a; }
+.game-view .player-card.selected { outline: 2px solid #916800; outline-offset: -2px; background: #f5e8bd; }
+.game-view .player-card.unavailable { opacity: 1; background: #e7e6dc; color: #46554a; }
+body[data-competition="worldcup"] .game-view .player-card.selected { background: #dbe8fa; outline-color: #315c8e; }
+.game-view .player-rating { font-size: .65rem; min-height: unset; padding: .16rem .3rem; }
+.game-view .player-card-topline { flex-wrap: wrap; gap: .12rem .4rem; }
+.game-view .board { padding: .45rem; }
+.game-view .board-grid { min-height: 0; grid-template-rows: repeat(5, minmax(56px,auto)); gap: .3rem; }
+.game-view .slot { padding: .28rem .16rem; min-height: 55px; gap: .15rem; border-radius: .4rem; overflow-wrap: anywhere; }
+.game-view .slot .slot-name { font-size: .77rem; }
+.game-view .slot .slot-sub, .game-view .slot .slot-label { font-size: .65rem; letter-spacing: 0; }
+.game-view .slot.target { color: #fff7e1; }
+.game-view .challenge-panel { margin-bottom: .65rem; }
+.game-view .challenge-panel .share-status:empty { display: none; }
+.game-view .challenge-panel .challenge-name-row { margin: 0; }
+.game-view .challenge-panel .challenge-name-row input,
+.game-view .challenge-panel .challenge-name-row select { min-height: 44px; padding-block: .35rem; }
+.xi-summary { display: none; }
+.draft-confirm:empty { display: none; }
+.draft-confirm {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: .25rem .6rem;
+  border: 1px solid rgba(31,31,31,.18);
+  border-radius: .65rem;
+  background: #f5f0e4;
+  color: #183126;
+  padding: .5rem .65rem;
+  margin-top: .55rem;
+}
+body[data-competition="worldcup"] .draft-confirm { background: #eaf2fc; color: #142b49; }
+.draft-confirm-choice { display: grid; gap: .15rem; font-size: .85rem; }
+.draft-confirm-choice label { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; }
+.draft-confirm select { max-width: 100%; min-height: 44px; font: inherit; color: inherit; }
+.draft-confirm button { min-height: 44px; border-radius: .55rem; }
+.draft-confirm small { color: #46554a; }
+.draft-name { position: relative; }
+.draft-name > summary { display: inline-grid; align-items: center; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: .25em; }
+.draft-name-card {
+  position: absolute;
+  z-index: 8;
+  right: 0;
+  width: min(17rem, 84vw);
+  padding: .75rem;
+  text-align: left;
+  color: #183126;
+  background: #f5f0e4;
+  border: 1px solid #978c70;
+  border-radius: .65rem;
+  box-shadow: var(--shadow-soft);
+}
+.draft-name-card label, .draft-name-card input { width: 100%; color: #183126; }
+.draft-name-card input { min-height: 44px; border: 1px solid #777; background: #fffdf5; }
+.draft-name-card p, .draft-invite { margin: .35rem 0 0; line-height: 1.45; }
+.draft-invite { grid-column: 1 / -1; }
+.game-view .panel :focus-visible, .draft-name-card :focus-visible {
+  outline: 3px solid #245e82;
+  outline-offset: 2px;
+}
+.game-view .board :focus-visible { outline-color: #f8cd58; }
+@media (max-width: 850px) {
+  .game-view .content { grid-template-columns: minmax(0,1fr); }
+  .xi-summary {
+    display: grid;
+    min-height: 44px;
+    align-content: center;
+    padding-right: 1.4rem;
+    position: relative;
+    cursor: pointer;
+  }
+  .xi-summary::after { content: "+"; position: absolute; right: 0; top: .65rem; }
+  [data-board-panel][open] .xi-summary::after { content: "−"; }
+  .xi-summary span { font-size: .8rem; color: #46554a; }
+  .board-panel .panel-header { display: none; }
+  .game-view .board-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: none; }
+  .game-view .slot { grid-area: auto !important; }
+  .draft-confirm {
+    position: fixed;
+    z-index: 10;
+    inset: auto 0 0;
+    margin: 0;
+    border-radius: .85rem .85rem 0 0;
+    padding: .55rem .7rem calc(.55rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 22px rgba(0,0,0,.22);
+  }
+  .game-view:has(.draft-confirm:not([hidden])) { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+  html:has(.game-view:not([hidden]) .draft-confirm:not([hidden])) { scroll-padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 350px) {
+  .game-view .roster-grid { grid-template-columns: minmax(0,1fr); }
+  .draft-header-side { font-size: .73rem; }
+  .draft-confirm button { padding-inline: .65rem; }
+}
+
+/* Keep the match summary and its actions in the main page flow. */
+.series-view .feed, .daily-results-scroll { max-height: none; overflow: visible; }
+.series-view .feed { padding: 0; }
+.series-view .season-layout { grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); }
+.series-view .result-feed-panel { grid-row: span 2; min-width: 0; }
+.series-view > .collapsible-panel, .daily-friend-comparison { margin-top: .65rem; }
+.series-view .result-table { min-width: 0; }
+.series-view .hero-title.daily-outcome-title { max-width: none; font-size: clamp(2rem, 5.2vw, 4rem); text-wrap: initial; }
+.series-view:has(.daily-outcome-title) .hero-series { display: block; }
+.series-view:has(.daily-outcome-title) .hero-card, .series-view:has(.daily-outcome-title) .topbar { display: none; }
+.series-view[data-daily-result="true"] .result-feed-panel { grid-row: auto; }
+.series-view[data-daily-result="true"] .match-card { padding: 0; background: none; box-shadow: none; border: 0; gap: .45rem; }
+.series-view[data-daily-result="true"] .match-headline { display: none; }
+.series-view[data-daily-result="true"] .result-feed-panel .panel-header { margin-bottom: .45rem; }
+.series-view[data-daily-result="true"] .panel-kicker { color: #674800; }
+body[data-competition="worldcup"] .series-view[data-daily-result="true"] .panel-kicker { color: #234d78; }
+.series-view[data-daily-result="true"] .innings-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .35rem; }
+.series-view[data-daily-result="true"] .innings-chip { min-width: 0; padding: .4rem .45rem; }
+.series-view[data-daily-result="true"] .innings-chip span { display: block; }
+.series-view[data-daily-result="true"] .completed-worm { margin: 0; }
+.series-view[data-daily-result="true"] .actions-panel > .controls { display: grid; gap: .45rem; margin-bottom: .25rem; }
+.series-view[data-daily-result="true"] .actions-panel > .controls > * { min-height: 44px; }
+.series-view .share-status:not(:empty) { color: #15422f; font-weight: 700; }
+.series-view .share-status:empty { display: none; }
+.series-view [data-daily-personal] { margin-bottom: .55rem; padding: .35rem .7rem; border-radius: .55rem; background: rgba(26,87,49,.09); }
+.series-view [data-daily-personal] p { margin: .35rem 0; font-size: .9rem; }
+.series-view .share-options summary, .previous-match summary { cursor: pointer; padding: .65rem .2rem; font-weight: 700; }
+.series-view .previous-match { border-bottom: 1px solid rgba(31,31,31,.16); }
+.series-view .collapsible-summary { min-height: 44px; }
+.series-view .result-table .table-wrap { overflow-x: auto; }
+.series-view :is(.panel, .match-card) :focus-visible { outline-color: #245e82; }
+@media (max-width: 850px) {
+  .series-view .season-layout { grid-template-columns: minmax(0,1fr); gap: .65rem; }
+  .series-view .result-feed-panel { grid-row: auto; }
+}
+@media (max-width: 520px) {
+  .series-view[data-daily-result="true"] .innings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .series-view[data-daily-result="true"] .result-feed-panel, .series-view[data-daily-result="true"] .actions-panel { padding: .65rem; }
+}
+
+.friend-comparison-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; }
+.friend-comparison-grid article { min-width: 0; padding: .65rem; background: rgba(31,31,31,.05); border-radius: .55rem; overflow-wrap: anywhere; }
+.friend-comparison-grid h3 { font-size: 1.12rem; }
+.friend-comparison-grid p { margin: .45rem 0; }
+.friend-comparison-grid dl { font-size: .82rem; }
+.friend-comparison-grid dl div { display: flex; flex-wrap: wrap; gap: .15rem .55rem; margin: .35rem 0; }
+.friend-comparison-grid dd { margin: 0; font-weight: 700; }
+.friend-comparison-grid ol { padding-left: 1.2rem; font-size: .86rem; }
+.daily-friend-comparison summary { padding: .65rem 0; cursor: pointer; font-weight: 700; }
+.comparison-date { font-size: .85rem; }
+
+
+.game-view .panel, .series-view[data-daily-result="true"] .panel { backdrop-filter: none; }
+.draft-header .hero-title, .game-view h2, .hero-title.daily-outcome-title {
+  font-family: "Oswald", Impact, sans-serif;
+}
+.game-view .roster-panel .panel-header { align-items: end; }
+.game-view .roster-panel .panel-subtitle { max-width: 22ch; }
+.game-view .player-card { box-shadow: none; }
+body[data-competition="worldcup"] .game-view .player-role, body[data-competition="worldcup"] .game-view .player-meta { color: #304964; }
+
+.game-view .slot :is(.slot-name,.slot-sub) { white-space: normal; overflow: visible; text-overflow: initial; }
+.series-view .series-date { font-size: .82rem; }
+.series-view[data-daily-result="true"] .hero-series > div:first-child { position: relative; }
+.series-view[data-daily-result="true"] .series-date { position: absolute; top: 0; right: 0; }
+.series-view[data-daily-result="true"] .match-meta { font-size: .78rem; }
+.series-view[data-daily-result="true"] .completed-worm {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 0 .35rem;
+}
+.series-view[data-daily-result="true"] .completed-worm :is(.worm-legend,.worm-chart) { grid-column: 1 / -1; }
+.series-view[data-daily-result="true"] .completed-worm :is(figcaption,.worm-button) { margin: 0; }
+.series-view[data-daily-result="true"] .completed-worm .worm-button {
+  padding: .22rem .45rem;
+  box-shadow: none;
+  font-size: .78rem;
+}
+.series-view[data-daily-result="true"] .box-score { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .35rem; }
+.series-view[data-daily-result="true"] .box-team {
+  padding: .4rem .5rem;
+  font-size: .82rem;
+  border-radius: .55rem;
+  overflow-wrap: anywhere;
+  background: rgba(30,80,42,.08);
+}
+body[data-competition="worldcup"] .series-view .box-team { background: rgba(25,76,134,.08); }
+.series-view .box-team .box-heading { color: #264735 !important; }
+body[data-competition="worldcup"] .series-view .box-team .box-heading { color: #234d78 !important; }
+.series-view .collapsible-summary::after { color: #46554a; }
+.series-view .actions-panel { margin: 0; }
+.series-view .actions-panel button, .series-view .actions-panel a.button-link { box-shadow: none; }
+.series-view[data-daily-result="true"] h2:not(.hero-title) { font-family: "Oswald", Impact, sans-serif; }

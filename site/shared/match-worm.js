@@ -24,9 +24,62 @@ function inningsOrder(match, odi) {
   return [...new Set([...specified, ...standard])].filter((key) => standard.includes(key));
 }
 
-// The engines sample a batter's runs and balls together. Use those aggregates
-// as anchors, without claiming to know any batter's deliveries or partnerships.
-function reconstructInnings(batting, target, random) {
+function scoringSpells(balls, odi, random) {
+  const minimumLength = odi ? 14 : 26;
+  const pace = new Float64Array(balls);
+  for (let start = 0; start < balls;) {
+    const end = Math.min(balls, start + minimumLength + Math.floor(random() * minimumLength * 1.5));
+    pace.fill(0.45 + random() * 1.5, start, end);
+    start = end;
+  }
+  return pace;
+}
+
+function lateAttack(ball, wickets, { odi, inningsLimit }) {
+  if (!inningsLimit) return 0;
+  const window = odi ? 96 : 180;
+  const timePressure = Math.min(1, Math.max(0, 1 - (inningsLimit - ball) / window));
+  const wicketsInHand = Math.max(0, Math.min(1, (7 - wickets) / 4));
+  return timePressure ** 1.2 * wicketsInHand * (odi ? 1.5 : 1.15);
+}
+
+// Scorecards give the order and count of wickets, but their exact deliveries are
+// estimated. In late attacking phases, favor faster passages near the usual anchor.
+function adjustWicketTiming(anchors, pace, phase, random) {
+  for (let index = 1; index < anchors.length - 1; index += 1) {
+    const previous = anchors[index - 1];
+    const anchor = anchors[index];
+    const next = anchors[index + 1];
+    const expected = anchor.ball;
+    const radius = Math.min(phase.odi ? 12 : 24, Math.floor((next.ball - previous.ball) / 5));
+    if (anchor.wickets === previous.wickets || radius < 2 ||
+        lateAttack(expected + radius, previous.wickets, phase) < 0.32) continue;
+
+    const first = Math.max(previous.ball + 1, expected - radius);
+    const last = Math.min(next.ball - 1, expected + radius);
+    const weights = Array.from({ length: last - first + 1 }, (_, offset) => {
+      const ball = first + offset;
+      const proximity = 1 - Math.abs(ball - expected) / (radius + 1);
+      return proximity * (0.5 + pace[ball - 1] ** 1.7) * (1 + 1.5 * lateAttack(ball, previous.wickets, phase));
+    });
+    let draw = random() * weights.reduce((sum, weight) => sum + weight, 0);
+    const offset = weights.findIndex(weight => (draw -= weight) < 0);
+    anchor.ball = offset === -1 ? last : first + offset;
+  }
+}
+
+function scoringWeight(ball, lastWicketBall, wickets, pace, phase, random) {
+  const settlingBalls = phase.odi ? 11 : 22;
+  const settled = 0.36 + 0.64 * Math.min(1, (ball - lastWicketBall) / settlingBalls);
+  const attack = lateAttack(ball, wickets, phase);
+  const delivery = random();
+  const opportunity = delivery < 0.44 ? 0.025 : delivery < 0.83 ? 0.7 : 2.4 + delivery;
+  return settled * (1 + attack) * pace[ball - 1] * opportunity;
+}
+
+// The engines supply batter aggregates. Reconstruct the changes in pace around
+// those checkpoints while keeping the final runs, deliveries and wickets exact.
+function reconstructInnings(batting, target, phase, random) {
   const balls = batting.balls;
   const runs = batting.total;
   const wickets = batting.wickets;
@@ -71,24 +124,42 @@ function reconstructInnings(batting, target, random) {
     }
   }
 
+  const pace = scoringSpells(balls, phase.odi, random);
+  adjustWicketTiming(anchors, pace, phase, random);
   const points = [anchors[0]];
+  let lastWicketBall = 0;
   for (let index = 1; index < anchors.length; index += 1) {
     const start = anchors[index - 1];
     const end = anchors[index];
+    if (start.wickets > (anchors[index - 2]?.wickets ?? 0)) lastWicketBall = start.ball;
+
     const finish = end.ball === balls && wonChase;
-    const weights = Array.from({ length: end.ball - start.ball - 1 }, () => 0.15 + random() ** 2 * 3);
-    const span = weights.reduce((sum, weight) => sum + weight, 0) + (finish ? 0 : 1);
+    const deliveries = end.ball - start.ball - Number(finish);
     const lastRun = finish ? Math.min(target - 1, Math.max(start.runs, runs - 4)) : end.runs;
-    let elapsed = 0;
+    const runsToAssign = lastRun - start.runs;
+    const weights = Array.from({ length: deliveries }, (_, offset) => {
+      const ball = start.ball + offset + 1;
+      if (ball === end.ball && end.wickets > start.wickets) return 0.025;
+      return scoringWeight(ball, lastWicketBall, start.wickets, pace, phase, random);
+    });
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    // Keep ordinary jumps to at most a boundary. Legacy scorecard checkpoints
+    // can occasionally require a larger jump to reconcile their aggregates.
+    const maxRunsPerBall = Math.max(6, Math.ceil(runsToAssign / Math.max(1, deliveries)));
+    let weightSoFar = 0;
+    let assigned = start.runs;
     weights.forEach((weight, offset) => {
-      elapsed += weight;
+      weightSoFar += weight;
+      const remaining = deliveries - offset - 1;
+      const desired = Math.min(lastRun, start.runs + Math.floor(runsToAssign * weightSoFar / totalWeight));
+      assigned = Math.max(assigned, lastRun - remaining * maxRunsPerBall, Math.min(desired, assigned + maxRunsPerBall));
       points.push({
         ball: start.ball + offset + 1,
-        runs: start.runs + Math.floor((lastRun - start.runs) * Math.min(1, elapsed / span)),
-        wickets: start.wickets,
+        runs: assigned,
+        wickets: remaining === 0 && !finish ? end.wickets : start.wickets,
       });
     });
-    points.push(end);
+    if (finish) points.push(end);
   }
   return points;
 }
@@ -116,7 +187,10 @@ export function buildMatchWorm(match, teams = ["Your XI", "Opposition XI"]) {
       key, batting.total, batting.wickets, batting.balls,
       (batting.batters ?? []).map(({ runs, balls, out }) => [runs, balls, Boolean(out)]),
     ]));
-    const points = reconstructInnings(batting, targetRuns, random);
+    const inningsLimit = odi ? ODI_BALLS
+      : batting.declared ? batting.balls
+      : targetRuns !== null ? Math.max(0, count(match.ballLimit) - x) : 0;
+    const points = reconstructInnings(batting, targetRuns, { odi, inningsLimit }, random);
     points.forEach((point, pointIndex) => {
       if (targetRuns !== null && point.ball === batting.balls && point.runs >= targetRuns) {
         paths[side].push({ x: x + point.ball, y: base + points[pointIndex - 1].runs });
@@ -201,12 +275,12 @@ export function wormMatchStatus(worm, frame) {
     const runs = `${needed} ${needed === 1 ? "run" : "runs"}`;
     if (worm.odi) {
       const remaining = worm.ballLimit - balls;
-      return `${runs} needed from ${remaining} ${remaining === 1 ? "ball" : "balls"}`;
+      return `${worm.teams[current.side]} need ${runs} from ${remaining} ${remaining === 1 ? "ball" : "balls"}`;
     }
     const wickets = 10 - frame.wickets;
     const remaining = worm.ballLimit - current.x - balls;
-    if (worm.ballLimit && remaining <= 180) return `${runs} needed · ${formatWormOvers(remaining)} ov left`;
-    return `${runs} needed · ${wickets} ${wickets === 1 ? "wicket" : "wickets"} left`;
+    if (worm.ballLimit && remaining <= 180) return `${worm.teams[current.side]} need ${runs} · ${formatWormOvers(remaining)} ov left`;
+    return `${worm.teams[current.side]} need ${runs} · ${wickets} ${wickets === 1 ? "wicket" : "wickets"} left`;
   }
   if (frame.index === 0) return frame.closed ? "Innings break" : `${worm.teams[current.side]} batting`;
   const prior = worm.innings[frame.index - 1].lead;
