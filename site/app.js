@@ -14,7 +14,7 @@ import { nextDailyResetText } from "./shared/daily-progress.js?v=20261129-record
 import { buildDailyShareRecap, dailyShareOutcome, formatDailyShare } from "./shared/daily-share.js?v=daily-recap";
 import { recordDailyCompletion } from "./shared/daily-history.js";
 import { buildMatchWorm, MATCH_PLAYBACK_MS, SERIES_PREVIEW_MS } from "./shared/match-worm.js";
-import { completedWormMarkup, playMatchWorm } from "./ui/match-worm.js";
+import { completedWormMarkup, drawShareWorm, playMatchWorm } from "./ui/match-worm.js";
 
 import { CANONICAL_SITE_ORIGIN } from "./shared/site-config.js";
 const SEO_HOME_TITLE = PUBLIC_PAGE_DEFS.home.title;
@@ -79,6 +79,10 @@ function buildInitialDailyState() {
     pendingPlayerId: null,
     pendingSlotIndex: null,
     comparison: null,
+    inviteToken: "",
+    inviteRequest: null,
+    comparisonResult: null,
+    comparisonResultRequest: null,
   };
 }
 
@@ -240,11 +244,11 @@ function bindElements() {
     seriesOppositionLabel: "[data-series-opposition-label]",
     seriesStarStrength: "[data-series-star-strength]",
     seriesEyebrow: "[data-series-eyebrow]",
+    seriesDate: "[data-series-date]",
     seriesTitle: "[data-series-title]",
     seriesFeedKicker: "[data-series-feed-kicker]",
     seriesFeedTitle: "[data-series-feed-title]",
     seriesFeed: "[data-series-feed]",
-    seriesTableKicker: "[data-series-table-kicker]",
     seriesTableTitle: "[data-series-table-title]",
     seriesTableWrap: "[data-series-table-wrap]",
     dailyCommunityPanel: "[data-daily-community-panel]",
@@ -266,13 +270,19 @@ function bindElements() {
     seriesReveal: "[data-series-reveal]",
     seriesRevealGrid: "[data-series-reveal-grid]",
     playAgain: "[data-play-again]",
-    dailyFullDraft: "[data-daily-full-draft]",
-    dailyQuestionLink: "[data-daily-question-link]",
-    dailyRouteSwitchSeries: "[data-daily-route-switch-series]",
+    dailyNext: "[data-daily-next]",
+    dailyPersonal: "[data-daily-personal]",
+    dailyScorecard: "[data-daily-scorecard]",
+    dailyScorecardBody: "[data-daily-scorecard-body]",
+    dailyFriendComparison: "[data-daily-friend-comparison]",
+    copyDailyRecap: "[data-copy-daily-recap]",
+    resultTable: "[data-result-table]",
+    resultActionsTitle: "[data-result-actions-title]",
     seriesLeaderboard: "[data-series-leaderboard]",
     sendResultBack: "[data-send-result-back]",
     challengeBack: "[data-challenge-back]",
     shareResult: "[data-share-result]",
+    shareOptions: ".share-options",
     whatsappShare: "[data-whatsapp-share]",
     copyLink: "[data-copy-link]",
     downloadShare: "[data-download-share]",
@@ -1867,6 +1877,8 @@ function applyDailyAttemptPayload(payload) {
     STATE.series = payload.result;
     STATE.view = "series";
     loadDailyShareDetails();
+    void prepareDailyInvite().catch(() => {});
+    loadDailyComparison();
   } else {
     STATE.series = null;
     STATE.view = "game";
@@ -2009,7 +2021,7 @@ async function openDailyChallenge(targetCompetition = currentDailyCompetition(),
         error.status = 404;
         throw error;
       }
-      STATE.daily.comparison = payload.comparison;
+      STATE.daily.comparison = { ...payload.comparison, reference: comparisonId };
     } catch (error) {
       error.unavailableInvite = [400, 404].includes(error.status);
       throw error;
@@ -2022,6 +2034,12 @@ async function openDailyChallenge(targetCompetition = currentDailyCompetition(),
   STATE.daily.challenge = summary;
   STATE.daily.fixedPlayers = Array.isArray(summary?.fixedPlayers) ? summary.fixedPlayers : [];
   STATE.daily.currentTeamPool = [...STATE.daily.fixedPlayers];
+
+  if (STATE.daily.comparison && summary.date !== currentDailyReferenceDateText() && !summary.rankedAttempt?.simulationComplete) {
+    const error = new Error("This invite expired at midnight UTC. Play today’s challenge.");
+    error.expiredInvite = true;
+    throw error;
+  }
 
   if (summary?.rankedAttempt?.attemptId) {
     await resumeDailyAttempt(summary.rankedAttempt.attemptId);
@@ -4326,18 +4344,11 @@ function dailyResultsLeaderboardCardHtml() {
   const leaderboard = STATE.daily.resultsLeaderboard;
   const entries = leaderboard?.entries ?? [];
   const you = entries.find(entry => entry.isCurrentUser);
-  const friend = STATE.daily.comparison;
-  const comparison = friend && STATE.daily.attempt?.simulationComplete
-    ? `<section class="daily-comparison"><h3>You and ${escapeHtml(friend.displayName)}</h3>
-        <p>${escapeHtml(STATE.daily.challenge.date)} · Same daily challenge</p>
-        <p><strong>${currentDailyAttemptMode() === "practice" ? "You (practice)" : "You"}:</strong> ${escapeHtml(STATE.series?.matches?.[0]?.summary ?? "Completed")}</p>
-        <p><strong>${escapeHtml(friend.displayName)}:</strong> ${escapeHtml(friend.margin)}</p>
-        <p>Send your result to a friend.</p></section>` : "";
-  if (!entries.length) return `${comparison}<p>No results yet. Finish a daily to join in.</p><p>${nextDailyResetText()}</p>`;
+  if (!entries.length) return `<p>No results yet. Finish a daily to join in.</p><p>${nextDailyResetText()}</p>`;
   const rowHtml = entry => `<tr class="${entry.isCurrentUser ? "daily-your-result" : ""}">
     <td>${entry.rank}</td><td>${escapeHtml(entry.displayName)}${entry.isCurrentUser ? " (You)" : ""}</td>
     <td>${escapeHtml(entry.margin)}</td></tr>`;
-  return `${comparison}
+  return `
     <p class="daily-rank-summary">${you ? `<strong>Your result: #${you.rank} of ${entries.length}</strong> · ${escapeHtml(you.margin)}` : `${entries.length} players finished.`}</p>
     <div class="daily-podium">${entries.slice(0, 5).map(entry => `<article class="daily-community-card ${entry.isCurrentUser ? "daily-your-result" : ""}"><strong>#${entry.rank} ${escapeHtml(entry.displayName)}${entry.isCurrentUser ? " (You)" : ""}</strong><span>${escapeHtml(entry.margin)}</span></article>`).join("")}</div>
     <details class="daily-full-results"><summary>All ${entries.length} results</summary>
@@ -4802,8 +4813,6 @@ function renderSeriesSummary() {
   const resultLoaded = resultSnapshotLoaded();
   const canSendBack = completed && (challengeLineupLoaded() || resultLoaded);
   const sendTarget = currentChallengeSendTarget();
-  const dailyRouteSwitchTarget = dailyPathForCompetition(otherDailyCompetition());
-  const dailyRouteSwitchLabel = currentDailyCompetition() === "worldcup" ? "Play the Ashes daily" : "Play the World Cup daily";
   els.seriesProgress.hidden = dailyChallengeActive();
   els.seriesStatus.hidden = dailyChallengeActive();
   els.seriesProgress.textContent = completed
@@ -4826,18 +4835,30 @@ function renderSeriesSummary() {
   els.sendResultBack.hidden = dailyChallengeActive() || !canSendBack;
   els.sendResultBack.textContent = sendTarget ? `Send result back to ${sendTarget}` : "Send result back";
   const dailyComplete = dailyChallengeActive() && completed;
-  const worldCupDaily = currentDailyCompetition() === "worldcup";
-  els.dailyFullDraft.hidden = !dailyComplete;
-  els.dailyFullDraft.href = worldCupDaily ? "/world-cup" : "/ashes?mode=classic";
-  els.dailyFullDraft.textContent = worldCupDaily ? "Full World Cup Draft" : "Full Ashes Draft";
-  els.dailyQuestionLink.hidden = !dailyComplete;
-  if (els.dailyRouteSwitchSeries) {
-    els.dailyRouteSwitchSeries.hidden = !dailyChallengeActive();
-    els.dailyRouteSwitchSeries.href = dailyRouteSwitchTarget;
-    els.dailyRouteSwitchSeries.classList.toggle("primary", dailyChallengeActive());
-    els.dailyRouteSwitchSeries.classList.toggle("secondary", !dailyChallengeActive());
-    els.dailyRouteSwitchSeries.textContent = dailyRouteSwitchLabel;
+  els.seriesView.dataset.dailyResult = String(dailyComplete);
+  const date = STATE.daily.challenge?.date;
+  els.seriesDate.hidden = !dailyComplete || !date;
+  if (dailyComplete && date) {
+    els.seriesDate.dateTime = date;
+    els.seriesDate.textContent = UK_DATE.format(new Date(`${date}T00:00:00Z`));
   }
+  els.seriesActionsKicker.hidden = dailyComplete;
+  const layout = dailyComplete ? "daily" : "series";
+  if (els.resultTable.dataset.layout !== layout) {
+    els.shareOptions.open = false;
+    els.resultTable.open = !dailyComplete;
+    els.resultTable.dataset.layout = layout;
+  }
+  if (dailyComplete && els.resultTable.parentElement !== els.seriesView) {
+    els.dailyScorecard.after(els.resultTable);
+  } else if (!dailyComplete && els.resultTable.parentElement === els.seriesView) {
+    els.seriesView.querySelector(".season-layout").append(els.resultTable);
+  }
+  els.resultActionsTitle.textContent = dailyComplete ? "Your daily result" : "What next?";
+  els.copyDailyRecap.hidden = !dailyComplete;
+  els.shareResult.classList.toggle("primary", dailyComplete);
+  els.shareResult.classList.toggle("secondary", !dailyComplete);
+  renderDailyResultActions(dailyComplete);
   els.seriesLeaderboard.textContent = STATE.competition === "worldcup" ? "World Cup community picks" : "Community picks";
   if (els.challengeBack) {
     els.challengeBack.hidden = dailyChallengeActive() || !completed || (!challengeLineupLoaded() && !resultLoaded);
@@ -4850,7 +4871,7 @@ function renderSeriesSummary() {
   els.sendResultBack.classList.toggle("primary", canSendBack);
   els.sendResultBack.classList.toggle("secondary", !canSendBack);
   els.shareResult.textContent = dailyComplete
-    ? (typeof navigator.share === "function" ? "Share daily recap" : "Copy daily recap")
+    ? currentDailyAttemptMode() === "ranked" ? "Beat my result" : "Share practice result"
     : primaryShareButtonLabel();
   els.copyLink.textContent = "Copy link";
   els.downloadShare.textContent = "Download image";
@@ -4872,20 +4893,18 @@ function renderSeriesSummary() {
 }
 
 function renderSeriesPanels() {
-  if (!els.seriesFeedKicker || !els.seriesFeedTitle || !els.seriesTableKicker || !els.seriesTableTitle) return;
+  if (!els.seriesFeedKicker || !els.seriesFeedTitle || !els.seriesTableTitle) return;
 
+  els.seriesFeedKicker.hidden = dailyChallengeActive();
   if (dailyChallengeActive()) {
-    els.seriesFeedKicker.textContent = currentDailyCompetition() === "worldcup" ? "Daily ODI result" : "Daily result";
     els.seriesFeedTitle.textContent = currentDailyCompetition() === "worldcup" ? "ODI result" : "Match result";
-    els.seriesTableKicker.textContent = "Community";
-    els.seriesTableTitle.textContent = "Daily results";
+    els.seriesTableTitle.textContent = "Daily leaderboard";
     return;
   }
 
   const isWorldCup = STATE.series?.tournamentType === "worldcup";
   els.seriesFeedKicker.textContent = "Live feed";
   els.seriesFeedTitle.textContent = "Match-by-match results";
-  els.seriesTableKicker.textContent = isWorldCup ? "World Cup results" : "Series table";
   els.seriesTableTitle.textContent = isWorldCup ? "Group standings" : "Final tally";
 }
 
@@ -4904,19 +4923,25 @@ function renderSeriesFeed() {
       const innings = limitedOvers
         ? match.innings.slice(0, 2)
         : match.innings;
-      const metaLabel = limitedOvers
+      const daily = dailyChallengeActive();
+      const metaLabel = daily ? match.venue : limitedOvers
         ? `${match.stageLabel ?? competition.matchLabel}${match.matchNumber ? ` ${match.matchNumber}` : ""}${awayCategory} · ${match.venue}`
         : `${competition.matchLabel} ${match.matchNumber ?? match.testNumber} · ${match.venue}`;
       const worm = matchWormFor(match);
       const chart = worm ? completedWormMarkup(worm, index) : "";
-      return `
+      const archived = !daily && index < visible.length - 1;
+      if (daily) {
+        els.dailyScorecard.hidden = Boolean(match.snapshotOnly);
+        if (!match.snapshotOnly) els.dailyScorecardBody.innerHTML = matchScorecardHtml(match, homeLabel, awayLabel);
+      }
+      const card = `
         <article class="match-card ${resultClass}">
           <div class="match-meta">${escapeHtml(metaLabel)}</div>
-          <div class="match-row">
+          ${daily ? "" : `<div class="match-row">
             <span class="match-team">${escapeHtml(homeLabel)}</span>
             <strong class="match-score">${escapeHtml(match.scoreline)}</strong>
             <span class="match-team">${escapeHtml(awayLabel)}</span>
-          </div>
+          </div>`}
           <div class="match-headline">${escapeHtml(match.headline)}</div>
           ${dailyChallengeActive() ? "" : `<div class="match-summary">${escapeHtml(match.summary)}</div>`}
           <div class="innings-grid">
@@ -4925,7 +4950,7 @@ function renderSeriesFeed() {
                 (innings) => `
                   <div class="innings-chip">
                     <span>${escapeHtml(innings.label)}</span>
-                    <strong>${escapeHtml(innings.score)}</strong>
+                    <strong>${escapeHtml(innings.score.replace(/\/10(?=\s|$)/, " all out"))}</strong>
                   </div>
                 `,
               )
@@ -4940,34 +4965,67 @@ function renderSeriesFeed() {
           <div class="box-score">
             <div class="box-team">
               <span class="box-heading">${escapeHtml(homeLabel)}</span>
-              <span>Top bat: ${escapeHtml(match.userBox.batter.name)} ${escapeHtml(String(match.userBox.batter.runs))}</span>
-              <span>Top bowl: ${escapeHtml(match.userBox.bowler.name)} ${escapeHtml(match.userBox.bowler.figures)}</span>
+              <span>${escapeHtml(match.userBox.batter.name)} <strong>${escapeHtml(String(match.userBox.batter.runs))}</strong></span>
+              <span>${escapeHtml(match.userBox.bowler.name)} <strong>${escapeHtml(match.userBox.bowler.figures)}</strong></span>
             </div>
             <div class="box-team">
-              <span class="box-heading">${escapeHtml(awayLabel)}</span>
-              <span>Top bat: ${escapeHtml(match.starBox.batter.name)} ${escapeHtml(String(match.starBox.batter.runs))}</span>
-              <span>Top bowl: ${escapeHtml(match.starBox.bowler.name)} ${escapeHtml(match.starBox.bowler.figures)}</span>
+              <span class="box-heading">${daily ? "Opposition" : escapeHtml(awayLabel)}</span>
+              <span>${escapeHtml(match.starBox.batter.name)} <strong>${escapeHtml(String(match.starBox.batter.runs))}</strong></span>
+              <span>${escapeHtml(match.starBox.bowler.name)} <strong>${escapeHtml(match.starBox.bowler.figures)}</strong></span>
             </div>
           </div>
-          ${
-            match.snapshotOnly
-              ? ""
-              : `
-                <details class="scorecard-toggle">
-                  <summary>Full scorecard</summary>
-                  <div class="scorecard-stack">
-                    ${renderDetailedInnings(match, match.inningsData.user1, limitedOvers ? `${homeLabel} innings` : `${homeLabel} 1st innings`)}
-                    ${renderDetailedInnings(match, match.inningsData.star1, limitedOvers ? `${awayLabel} innings` : `${awayLabel} 1st innings`)}
-                    ${limitedOvers ? "" : renderDetailedInnings(match, match.inningsData.user2, `${homeLabel} 2nd innings`)}
-                    ${limitedOvers ? "" : renderDetailedInnings(match, match.inningsData.star2, `${awayLabel} 2nd innings`)}
-                  </div>
-                </details>
-              `
-          }
+          ${!dailyChallengeActive() && !match.snapshotOnly ? `
+            <details class="scorecard-toggle">
+              <summary>Full scorecard</summary>
+              <div class="scorecard-stack">${matchScorecardHtml(match, homeLabel, awayLabel)}</div>
+            </details>` : ""}
         </article>
       `;
+      return archived ? `<details class="previous-match"><summary>${escapeHtml(metaLabel)} · ${escapeHtml(match.summary)}</summary>${card}</details>` : card;
     })
     .join("");
+}
+
+function matchScorecardHtml(match, homeLabel, awayLabel) {
+  const limitedOvers = match.format === "limited-overs";
+  const { user1, star1, user2, star2 } = match.inningsData;
+  return [
+    renderDetailedInnings(match, user1, `${homeLabel} ${limitedOvers ? "innings" : "1st innings"}`),
+    renderDetailedInnings(match, star1, `${awayLabel} ${limitedOvers ? "innings" : "1st innings"}`),
+    ...(limitedOvers ? [] : [
+      renderDetailedInnings(match, user2, `${homeLabel} 2nd innings`),
+      renderDetailedInnings(match, star2, `${awayLabel} 2nd innings`),
+    ]),
+  ].join("");
+}
+
+function renderDailyResultActions(show) {
+  const details = STATE.daily.shareDetails;
+  els.dailyPersonal.hidden = !show;
+  els.dailyNext.hidden = !show;
+  if (!show) return;
+  const entry = STATE.daily.resultsLeaderboard?.entries?.find(row => row.isCurrentUser);
+  const streak = details?.streak;
+  els.dailyPersonal.innerHTML = `
+    ${entry ? `<p><strong>Rank #${entry.rank}</strong> of ${STATE.daily.resultsLeaderboard.entries.length} · ${escapeHtml(entry.margin)}</p>` : ""}
+    ${streak > 0 ? `<p><strong>${streak}-day streak</strong>${details.activities ? ` · ${details.activities.completedCount} of 2 daily games complete` : ""}</p>` : ""}
+    <p><strong>Team rating</strong> · ${escapeHtml(STATE.series.userTeam.overall)} · ${escapeHtml(STATE.series.userTeam.grade)}</p>`;
+  if (!details?.activities) {
+    els.dailyNext.href = "/";
+    els.dailyNext.textContent = "Today’s games";
+    return;
+  }
+  const { ashes, worldcup, questionAnswered, debateAnswered } = details.activities;
+  const nextDaily = ashes !== "complete" && worldcup !== "complete"
+    ? worldcup === "draft" ? "worldcup" : ashes === "draft" ? "ashes" : otherDailyCompetition()
+    : ashes !== "complete" ? "ashes" : worldcup !== "complete" ? "worldcup" : null;
+  const next = nextDaily
+    ? [dailyPathForCompetition(nextDaily), `${details.activities[nextDaily] === "draft" ? "Continue" : "Play"} ${nextDaily === "worldcup" ? "World Cup Daily" : "Ashes Daily"}`]
+    : !questionAnswered ? ["/#daily-question", "Play Mystery Cricketer"]
+    : !debateAnswered ? ["/#debate", "Vote in Selection Debate"]
+    : ["/challenge", "Challenge a Friend"];
+  els.dailyNext.href = next[0];
+  els.dailyNext.textContent = next[1];
 }
 
 function renderSeriesTable() {
@@ -5092,7 +5150,7 @@ function renderSeriesReveal() {
   if (!STATE.series || !els.seriesReveal || !els.seriesRevealGrid) return;
   const showReveal = seriesComplete() && (isMemoryMode() || resultSnapshotLoaded());
   els.seriesReveal.hidden = !showReveal;
-  els.seriesReveal.open = showReveal;
+  if (!showReveal) els.seriesReveal.open = false;
 
   if (!showReveal) {
     els.seriesRevealGrid.innerHTML = "";
@@ -5132,6 +5190,8 @@ function renderSeriesReveal() {
 function renderSeries() {
   renderSeriesSummary();
   renderSeriesPanels();
+  els.dailyScorecard.hidden = true;
+  renderDailyComparison();
   renderSeriesFeed();
   renderSeriesTable();
   renderDailyCommunityPanel();
@@ -5278,8 +5338,8 @@ async function loadDailyRoute(competition) {
     await openDailyChallenge(competition, { autoStart: false });
   } catch (error) {
     console.error("Daily challenge load failed:", error);
-    STATE.daily.unavailableInvite = Boolean(error.unavailableInvite);
-    STATE.daily.loadError = STATE.daily.unavailableInvite
+    STATE.daily.unavailableInvite = Boolean(error.unavailableInvite || error.expiredInvite);
+    STATE.daily.loadError = error.expiredInvite ? error.message : STATE.daily.unavailableInvite
       ? "This result link no longer works. Try today’s challenge instead."
       : "Couldn’t load the game. Your saved picks are safe. Try again.";
   } finally {
@@ -6355,8 +6415,9 @@ function replaySeriesMatch(button) {
   beginMatchPlayback(matchIndex, {
     onReveal() {
       const replay = els.seriesFeed.querySelector(`[data-worm-replay="${matchIndex}"]`);
-      const details = replay?.closest("details");
-      if (details) details.open = true;
+      for (let parent = replay?.parentElement; parent && parent !== els.seriesFeed; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      }
       replay?.focus();
     },
   });
@@ -6708,6 +6769,15 @@ function wireControls() {
       refreshDailySummaryOnReturn();
     }
   });
+  els.copyDailyRecap.addEventListener("click", async () => {
+    try {
+      await prepareDailyInvite();
+      await writeTextToClipboard(formatDailyShare(currentDailyShareRecap()));
+      setShareStatus("Daily recap copied.");
+    } catch {
+      setShareStatus("Could not copy the daily recap.");
+    }
+  });
   els.shareResult.addEventListener("click", async () => {
     try {
       if (!STATE.series) return;
@@ -6715,6 +6785,7 @@ function wireControls() {
         await shareChallengeResult("series-actions");
         return;
       }
+      if (dailyChallengeActive()) await prepareDailyInvite();
       const recap = dailyChallengeActive() ? currentDailyShareRecap() : null;
       const text = recap ? formatDailyShare(recap, { includeUrl: false }) : formatShareText();
       const title = recap?.title ?? competitionConfig().title;
@@ -6756,10 +6827,8 @@ function wireControls() {
       }
 
       if (recap) {
-        await writeTextToClipboard(formatDailyShare(recap));
+        await copySeriesLink();
         trackStandardEvent("result_shared", { share_destination: "copy" });
-        setShareStatus("Daily recap copied.");
-        announce("Daily recap copied.");
         return;
       }
 
@@ -6783,6 +6852,7 @@ function wireControls() {
         const url = currentResultUrl() || result.shortUrl || resultUrlForRecord(result);
         openWhatsAppShare(formatChallengeResultShareText(result, url));
       } else {
+        if (dailyChallengeActive()) await prepareDailyInvite();
         openWhatsAppShare(formatShareText());
       }
       trackStandardEvent("result_shared", { share_destination: "whatsapp" });
@@ -6925,9 +6995,9 @@ function wireControls() {
 }
 
 function shareUrl() {
-  if (dailyChallengeActive() && STATE.daily.attempt?.simulationComplete && currentDailyAttemptMode() === "ranked") {
+  if (dailyChallengeActive() && STATE.daily.inviteToken && currentDailyAttemptMode() === "ranked") {
     const url = new URL(dailyPathForCompetition(currentDailyCompetition()), CANONICAL_SITE_ORIGIN);
-    url.searchParams.set("compare", STATE.daily.attempt.id);
+    url.searchParams.set("compare", STATE.daily.inviteToken);
     return url.toString();
   }
   if (STATE.view === "leaderboard" || isLeaderboardPath()) {
@@ -7124,22 +7194,88 @@ function shareScoreText(series = STATE.series) {
 function loadDailyShareDetails() {
   const daily = STATE.daily;
   const date = daily.challenge?.date;
-  if (!dailyChallengeActive() || !date || !daily.result || daily.attempt?.attemptMode !== "ranked") return;
+  if (!dailyChallengeActive() || !date || !daily.result) return;
   if (daily.shareDetailsRequest?.date === date) return;
 
   const request = { date };
   daily.shareDetailsRequest = request;
-  const params = new URLSearchParams({ date, participantId: daily.participantId });
+  const params = new URLSearchParams({ date, participantId: daily.participantId, activities: "1" });
   void getJsonRequest(`/api/daily/share-recap?${params}`)
     .then((details) => {
       if (daily.shareDetailsRequest === request && daily.challenge?.date === date && details.date === date) {
         daily.shareDetails = details;
+        if (daily === STATE.daily && STATE.view === "series" && !matchPlayback) renderDailyResultActions(true);
       }
     })
     .catch(() => {}) // The completed match can still be shared without optional recap details.
     .finally(() => {
       if (daily.shareDetailsRequest === request) daily.shareDetailsRequest = null;
     });
+}
+
+function prepareDailyInvite() {
+  const daily = STATE.daily;
+  if (daily.attempt?.attemptMode !== "ranked" || !daily.attempt.simulationComplete) return Promise.resolve("");
+  if (daily.inviteToken) return Promise.resolve(daily.inviteToken);
+  if (daily.inviteRequest) return daily.inviteRequest;
+  daily.inviteRequest = postJsonRequest("/api/daily/invite", {
+    participantId: daily.participantId, attemptId: daily.attempt.id,
+  }).then(({ token }) => {
+    if (!token) throw new Error("Invite link unavailable.");
+    daily.inviteToken = token;
+    return token;
+  }).finally(() => { daily.inviteRequest = null; });
+  return daily.inviteRequest;
+}
+
+function loadDailyComparison() {
+  const daily = STATE.daily;
+  if (!daily.comparison?.reference || daily.comparisonResultRequest || daily.comparisonResult) return;
+  daily.comparisonResultRequest = postJsonRequest("/api/daily/comparison", {
+    id: daily.comparison.reference, participantId: daily.participantId,
+  }).then(({ comparison }) => {
+    daily.comparisonResult = comparison;
+  }).catch(() => {
+    daily.comparisonResult = { error: true };
+  }).finally(() => {
+    daily.comparisonResultRequest = null;
+    if (daily === STATE.daily && !matchPlayback) renderDailyComparison();
+  });
+}
+
+function renderDailyComparison() {
+  const panel = els.dailyFriendComparison;
+  const result = STATE.daily.comparisonResult;
+  panel.hidden = !dailyChallengeActive() || !STATE.daily.attempt?.simulationComplete || !STATE.daily.comparison || STATE.view !== "series" || Boolean(matchPlayback);
+  if (panel.hidden) return;
+  if (!result || result.error) {
+    panel.innerHTML = result?.error
+      ? '<h2>Friend comparison</h2><p>Could not load the comparison.</p><button class="secondary" type="button">Retry comparison</button>'
+      : '<p role="status">Loading friend comparison…</p>';
+    const retry = panel.querySelector("button");
+    if (retry) retry.onclick = () => {
+      STATE.daily.comparisonResult = null;
+      loadDailyComparison();
+      renderDailyComparison();
+    };
+    return;
+  }
+  if (result.sameResult) {
+    panel.innerHTML = "<h2>Your shared result</h2><p>Send this invite to a friend to compare your matches.</p>";
+    return;
+  }
+  const entries = [[result.displayName, result.challenger], ["You", result.recipient]];
+  panel.innerHTML = `<h2>Friend comparison</h2><p class="comparison-date">${escapeHtml(result.date)} · Same daily challenge</p>
+    <div class="friend-comparison-grid">${entries.map(([name, entry]) => `<article>
+      <h3>${escapeHtml(name)}</h3>
+      <p><strong>${escapeHtml(entry.margin ?? "Match complete")}</strong></p>
+      ${entry.rating === null ? "" : `<p>Team rating · ${escapeHtml(entry.rating)}</p>`}
+      <dl>${entry.innings.map(({ label, score }) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(score)}</dd></div>`).join("")}</dl>
+    </article>`).join("")}</div>
+    <details><summary>Compare drafted XIs</summary><div class="friend-comparison-grid">
+      ${entries.map(([name, entry]) => `<article><h3>${escapeHtml(name)}</h3><ol>
+        ${entry.xi.map(player => `<li>${escapeHtml(player)}</li>`).join("")}</ol></article>`).join("")}
+    </div></details>`;
 }
 
 function currentDailyShareRecap() {
@@ -7157,49 +7293,37 @@ function currentDailyShareRecap() {
 async function createDailyShareFile(recap) {
   const canvas = document.createElement("canvas");
   canvas.width = 880;
-  canvas.height = 256 + recap.rows.length * 72;
+  canvas.height = 700;
   const { width, height } = canvas;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  const worldCup = currentDailyCompetition() === "worldcup";
+  const brand = worldCup ? "#b9d9ff" : "#efd486";
+  const game = worldCup ? "World Cup Daily · ODI" : "Ashes Daily · Test";
+  const match = STATE.series?.matches?.[0];
+  const outcome = dailyShareOutcome(match, currentDailyCompetition());
+  const worm = matchWormFor(match);
 
-  const background = ctx.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, "#183b2a");
-  background.addColorStop(1, "#081b14");
-  ctx.fillStyle = background;
+  ctx.fillStyle = worldCup ? "#142e59" : "#143729";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#627157";
-  roundRectPath(ctx, 20, 20, width - 40, height - 40, 22);
-  ctx.stroke();
-
+  ctx.fillStyle = brand;
+  ctx.font = "700 25px Inter, system-ui";
+  ctx.fillText(`Ashes 5-0  /  ${game}`, 44, 62);
   ctx.fillStyle = "#fff9e9";
-  fitCanvasText(ctx, recap.title, width - 100, 64, 48, 800, "Oswald, system-ui");
-  ctx.fillText(recap.title, 48, 104);
-  ctx.fillStyle = "#efd486";
-  fitCanvasText(ctx, recap.subtitle, width - 100, 25, 18, 700, "Inter, system-ui");
-  ctx.fillText(recap.subtitle, 48, 146);
+  ctx.font = "700 24px Inter, system-ui";
+  ctx.fillText(STATE.daily.challenge?.date ?? currentDailyReferenceDateText(), 44, 105);
+  fitCanvasText(ctx, outcome, width - 88, 62, 34, 700, "Oswald, system-ui");
+  ctx.fillText(outcome, 44, 176);
+  ctx.fillStyle = worldCup ? "#eef4ff" : "#f5f0e4";
+  roundRectPath(ctx, 44, 211, width - 88, 366, 17);
+  ctx.fill();
+  if (worm) drawShareWorm(ctx, worm, { left: 65, top: 235, width: width - 130, height: 324, worldCup });
 
-  recap.rows.forEach(({ label, value }, index) => {
-    const y = 176 + index * 72;
-    ctx.fillStyle = "#f5f0dd";
-    roundRectPath(ctx, 48, y, width - 96, 58, 12);
-    ctx.fill();
-    ctx.fillStyle = "#143b28";
-    fitCanvasText(ctx, label, 305, 27, 20, 800, "Inter, system-ui");
-    ctx.fillText(label, 66, y + 38);
-    ctx.textAlign = "right";
-    fitCanvasText(ctx, value, width - 445, 31, 21, 800, "Inter, system-ui");
-    ctx.fillText(value, width - 66, y + 39);
-    ctx.textAlign = "left";
-  });
-
-  const domain = new URL(CANONICAL_SITE_ORIGIN).hostname;
-  ctx.fillStyle = "#efd486";
-  fitCanvasText(ctx, recap.prompt, 450, 24, 17, 700, "Inter, system-ui");
-  ctx.fillText(recap.prompt, 48, height - 48);
+  ctx.fillStyle = brand;
+  ctx.font = "700 25px Inter, system-ui";
+  ctx.fillText(currentDailyAttemptMode() === "ranked" ? "Can you beat my result?" : "Try the daily challenge", 44, height - 62);
   ctx.textAlign = "right";
-  fitCanvasText(ctx, domain, 270, 23, 17, 600, "Inter, system-ui");
-  ctx.fillText(domain, width - 48, height - 48);
-
+  ctx.fillText(new URL(CANONICAL_SITE_ORIGIN).hostname, width - 44, height - 62);
   const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
   return blob ? new File([blob], recap.fileName, { type: "image/png" }) : null;
 }
@@ -7698,6 +7822,7 @@ async function ensureSeriesShareAsset() {
 }
 
 async function copySeriesLink() {
+  if (dailyChallengeActive()) await prepareDailyInvite();
   const url = shareUrl();
   await writeTextToClipboard(url);
   setShareStatus("Link copied.");

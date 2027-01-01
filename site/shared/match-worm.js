@@ -201,12 +201,12 @@ export function wormMatchStatus(worm, frame) {
     const runs = `${needed} ${needed === 1 ? "run" : "runs"}`;
     if (worm.odi) {
       const remaining = worm.ballLimit - balls;
-      return `${runs} needed from ${remaining} ${remaining === 1 ? "ball" : "balls"}`;
+      return `${worm.teams[current.side]} need ${runs} from ${remaining} ${remaining === 1 ? "ball" : "balls"}`;
     }
     const wickets = 10 - frame.wickets;
     const remaining = worm.ballLimit - current.x - balls;
-    if (worm.ballLimit && remaining <= 180) return `${runs} needed · ${formatWormOvers(remaining)} ov left`;
-    return `${runs} needed · ${wickets} ${wickets === 1 ? "wicket" : "wickets"} left`;
+    if (worm.ballLimit && remaining <= 180) return `${worm.teams[current.side]} need ${runs} · ${formatWormOvers(remaining)} ov left`;
+    return `${worm.teams[current.side]} need ${runs} · ${wickets} ${wickets === 1 ? "wicket" : "wickets"} left`;
   }
   if (frame.index === 0) return frame.closed ? "Innings break" : `${worm.teams[current.side]} batting`;
   const prior = worm.innings[frame.index - 1].lead;

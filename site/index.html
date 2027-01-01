@@ -418,6 +418,7 @@
           <div>
             <p class="eyebrow" data-series-eyebrow>Series</p>
             <h2 class="hero-title" data-series-title>Your XI takes on an all-star XI.</h2>
+            <time class="series-date" data-series-date hidden></time>
           </div>
           <div class="hero-card">
             <div class="stat">
@@ -446,7 +447,7 @@
         </section>
 
         <section class="season-layout">
-          <article class="panel">
+          <article class="panel result-feed-panel">
             <div class="panel-header">
               <div>
                 <p class="panel-kicker" data-series-feed-kicker>Live feed</p>
@@ -456,29 +457,49 @@
             <div class="feed" data-series-feed></div>
           </article>
 
-          <article class="panel">
-            <div class="panel-header">
-              <div>
-                <p class="panel-kicker" data-series-table-kicker>Series table</p>
-                <h2 data-series-table-title>Final tally</h2>
-              </div>
-            </div>
-            <div class="table-wrap" data-series-table-wrap>
-              <div class="placeholder">The series table will appear here.</div>
-            </div>
-          </article>
-        </section>
-
-        <section class="panel daily-results-panel" data-daily-community-panel hidden>
+        <section class="panel actions-panel" data-series-actions hidden>
           <div class="panel-header">
             <div>
-              <p class="panel-kicker">Daily community</p>
-              <h2>Community picks</h2>
+              <p class="panel-kicker" data-series-actions-kicker>Series complete</p>
+              <h2 data-result-actions-title>What next?</h2>
             </div>
-            <p class="panel-subtitle">Ranked first attempts only.</p>
           </div>
-          <div class="daily-community-body" data-daily-community-content></div>
+          <div data-daily-personal hidden></div>
+          <div class="controls">
+            <button class="primary" data-play-again type="button">Play again</button>
+            <button class="primary" data-send-result-back type="button" hidden>Send result back</button>
+            <button class="secondary" data-challenge-back type="button" hidden>Challenge them back</button>
+            <button class="secondary" data-series-leaderboard type="button">Community picks</button>
+            <button class="secondary" data-share-result type="button">Share</button>
+            <button class="secondary" data-reset-builder type="button">Reset builder</button>
+            <a class="secondary button-link" data-daily-next href="/daily" hidden></a>
+          </div>
+          <details class="share-options"><summary>More sharing options</summary><div class="controls">
+            <button class="secondary" data-copy-daily-recap type="button" hidden>Copy daily recap</button>
+            <button class="secondary" data-whatsapp-share type="button">Share on WhatsApp</button>
+            <button class="secondary" data-copy-link type="button">Copy link</button>
+            <button class="secondary" data-download-share type="button">Download image</button>
+          </div></details>
+          <p class="share-status" data-share-status aria-live="polite"></p>
         </section>
+
+          <details class="panel collapsible-panel result-table" data-result-table open>
+            <summary class="panel-header collapsible-summary">
+              <h2 data-series-table-title>Final tally</h2>
+            </summary>
+            <div class="table-wrap collapsible-body" data-series-table-wrap></div>
+          </details>
+        </section>
+
+        <section class="panel daily-friend-comparison" data-daily-friend-comparison hidden></section>
+        <details class="panel collapsible-panel" data-daily-scorecard hidden>
+          <summary class="panel-header collapsible-summary"><h2>Full scorecard</h2></summary>
+          <div class="collapsible-body scorecard-stack" data-daily-scorecard-body></div>
+        </details>
+        <details class="panel daily-results-panel collapsible-panel" data-daily-community-panel hidden>
+          <summary class="panel-header collapsible-summary"><h2>Community selections</h2></summary>
+          <div class="collapsible-body daily-community-body" data-daily-community-content></div>
+        </details>
 
         <details class="panel collapsible-panel series-insights-panel" data-series-insights-panel>
           <summary class="panel-header collapsible-summary">
@@ -490,34 +511,6 @@
           </summary>
           <div class="collapsible-body series-insights" data-series-insights></div>
         </details>
-
-        <section class="panel actions-panel" data-series-actions hidden>
-          <div class="panel-header">
-            <div>
-              <p class="panel-kicker" data-series-actions-kicker>Series complete</p>
-              <h2>What next?</h2>
-            </div>
-          </div>
-          <div class="controls">
-            <button class="primary" data-play-again type="button">Play again</button>
-            <a class="secondary button-link" data-daily-route-switch-series href="/world-cup/daily" hidden>
-              Try the World Cup daily
-            </a>
-            <a class="secondary button-link" data-daily-full-draft href="/ashes?mode=classic" hidden>Full Ashes Draft</a>
-            <a class="secondary button-link" data-daily-question-link href="/#daily-question" hidden>Mystery Cricketer</a>
-            <button class="primary" data-send-result-back type="button" hidden>Send result back</button>
-            <button class="secondary" data-challenge-back type="button" hidden>Challenge them back</button>
-            <button class="secondary" data-series-leaderboard type="button">Community picks</button>
-            <button class="secondary" data-share-result type="button">Share</button>
-            <button class="secondary" data-reset-builder type="button">Reset builder</button>
-          </div>
-          <details class="share-options"><summary>More sharing options</summary><div class="controls">
-            <button class="secondary" data-whatsapp-share type="button">Share on WhatsApp</button>
-            <button class="secondary" data-copy-link type="button">Copy link</button>
-            <button class="secondary" data-download-share type="button">Download image</button>
-          </div></details>
-          <p class="share-status" data-share-status aria-live="polite"></p>
-        </section>
 
         <details class="panel collapsible-panel memory-reveal" data-series-reveal hidden>
           <summary class="panel-header collapsible-summary">

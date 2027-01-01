@@ -255,7 +255,7 @@ export async function updateDailyAttemptDisplayName(db, attemptId, displayName, 
       `UPDATE daily_attempts
        SET display_name = ?2,
            updated_at = ?3
-       WHERE id = ?1`,
+       WHERE id = ?1 AND simulation_complete = 0`,
     )
     .bind(attemptId, displayName ?? "", updatedAt)
     .run();
@@ -274,17 +274,18 @@ export async function updateDailyAttemptProgress(db, attemptId, currentRollNumbe
     .run();
 }
 
-export async function saveDailyAttemptResult(db, attemptId, result, updatedAt) {
+export async function saveDailyAttemptResult(db, attemptId, result, updatedAt, displayName = null) {
   await db
     .prepare(
       `UPDATE daily_attempts
        SET simulation_complete = 1,
            result_json = ?2,
            updated_at = ?3,
-           completed_at = ?3
-       WHERE id = ?1`,
+           completed_at = ?3,
+           display_name = COALESCE(?4, display_name)
+       WHERE id = ?1 AND simulation_complete = 0`,
     )
-    .bind(attemptId, JSON.stringify(result), updatedAt)
+    .bind(attemptId, JSON.stringify(result), updatedAt, displayName)
     .run();
 }
 

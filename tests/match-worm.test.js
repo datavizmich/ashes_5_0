@@ -85,7 +85,7 @@ test("ODI group games with the opposition batting first keep their original orde
   }, { inningsOrder: ["star1", "user1"] }));
   assert.deepEqual(worm.innings.map(({ side }) => side), [1, 0]);
   assert.equal(worm.chase.targetRuns, 185);
-  assert.equal(wormMatchStatus(worm, { index: 1, ball: 282, wickets: 5, runs: 162 }), "23 runs needed from 18 balls");
+  assert.equal(wormMatchStatus(worm, { index: 1, ball: 282, wickets: 5, runs: 162 }), "Your XI need 23 runs from 18 balls");
 });
 
 test("Test aggregate paths carry each total forward and hold it while the other side bats", () => {
@@ -104,7 +104,7 @@ test("Test aggregate paths carry each total forward and hold it while the other 
   const plan = planWormPlayback(worm);
   assert.equal(wormMatchStatus(worm, wormPlaybackFrame(plan, plan[1].end)), "Your XI lead by 70 runs");
   assert.equal(wormMatchStatus(worm, wormPlaybackFrame(plan, plan[2].end)), "Declared · Target 311");
-  assert.equal(wormMatchStatus(worm, { index: 3, ball: 500, wickets: 8, runs: 287 }), "24 runs needed · 2 wickets left");
+  assert.equal(wormMatchStatus(worm, { index: 3, ball: 500, wickets: 8, runs: 287 }), "Opposition XI need 24 runs · 2 wickets left");
   assertConsistent(worm);
 });
 

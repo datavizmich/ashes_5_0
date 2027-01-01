@@ -86,7 +86,7 @@ export function createStartDailyHandlers({
       }
 
       const definition = getDailyChallengeById(context.params.id);
-      if (!definition) {
+      if (!definition || definition.date > new Date().toISOString().slice(0, 10)) {
         return errorResponse(404, "Daily challenge not found.");
       }
 
@@ -109,6 +109,9 @@ export function createStartDailyHandlers({
             submissionKey: payload.submissionKey,
             displayName: payload.displayName,
           }, isoTimestamp());
+        } else if (definition.date !== new Date().toISOString().slice(0, 10)) {
+          attempt = await fetchRankedDailyAttemptByParticipant(context.env.DB, definition.id, payload.participantId);
+          if (!attempt) return errorResponse(410, "This daily challenge has ended. Play today’s challenge.");
         } else {
           attempt = await createOrFetchRankedDailyAttempt(context.env.DB, {
             challengeId: definition.id,
@@ -122,7 +125,7 @@ export function createStartDailyHandlers({
           return errorResponse(500, "Could not create the daily attempt.");
         }
 
-        if (payload.displayName !== attempt.displayName) {
+        if (!attempt.simulationComplete && payload.displayName !== attempt.displayName) {
           await updateDailyAttemptDisplayName(context.env.DB, attempt.id, payload.displayName, isoTimestamp());
         }
 
@@ -160,7 +163,7 @@ export function createAttemptDailyHandlers({
   return {
     async onRequestGet(context) {
       const definition = getDailyChallengeById(context.params.id);
-      if (!definition) {
+      if (!definition || definition.date > new Date().toISOString().slice(0, 10)) {
         return errorResponse(404, "Daily challenge not found.");
       }
 
@@ -213,7 +216,7 @@ export function createSelectDailyHandlers({
       }
 
       const definition = getDailyChallengeById(context.params.id);
-      if (!definition) {
+      if (!definition || definition.date > new Date().toISOString().slice(0, 10)) {
         return errorResponse(404, "Daily challenge not found.");
       }
 
@@ -293,7 +296,7 @@ export function createSimulateDailyHandlers({
       }
 
       const definition = getDailyChallengeById(context.params.id);
-      if (!definition) {
+      if (!definition || definition.date > new Date().toISOString().slice(0, 10)) {
         return errorResponse(404, "Daily challenge not found.");
       }
 
@@ -308,13 +311,9 @@ export function createSimulateDailyHandlers({
           return errorResponse(400, incompleteDraftMessage);
         }
 
-        if (payload.displayName !== attemptState.attempt.displayName) {
-          await updateDailyAttemptDisplayName(context.env.DB, attemptState.attempt.id, payload.displayName, isoTimestamp());
-        }
-
         if (!attemptState.attempt.simulationComplete) {
           const result = buildDailySimulationResult(definition, attemptState.selections);
-          await saveDailyAttemptResult(context.env.DB, attemptState.attempt.id, result, isoTimestamp());
+          await saveDailyAttemptResult(context.env.DB, attemptState.attempt.id, result, isoTimestamp(), payload.displayName);
         }
 
         const refreshed = await fetchDailyAttemptState(context.env.DB, context.params.attemptId);
