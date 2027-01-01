@@ -1,5 +1,5 @@
 import { loadOrCreateDailyParticipantId } from "./shared/participant.js";
-import { initRetention } from "./ui/retention.js?v=question-results";
+import { initRetention } from "./ui/retention.js?v=cricket-quiz";
 import { ASHES_SQUADS } from "./data/ashes-squads.js";
 import { WORLD_CUP_SQUADS } from "./data/wc-squads.js";
 import {
@@ -5021,7 +5021,7 @@ function renderDailyResultActions(show) {
     : ashes !== "complete" ? "ashes" : worldcup !== "complete" ? "worldcup" : null;
   const next = nextDaily
     ? [dailyPathForCompetition(nextDaily), `${details.activities[nextDaily] === "draft" ? "Continue" : "Play"} ${nextDaily === "worldcup" ? "World Cup Daily" : "Ashes Daily"}`]
-    : !questionAnswered ? ["/#daily-question", "Play Mystery Cricketer"]
+    : !questionAnswered ? ["/cricket-quiz", "Play Mystery Cricketer"]
     : !debateAnswered ? ["/#debate", "Vote in Selection Debate"]
     : ["/challenge", "Challenge a Friend"];
   els.dailyNext.href = next[0];

@@ -108,3 +108,19 @@
 .retention-grid h3{font-family:"Archive Inter",Arial,sans-serif;text-transform:none;letter-spacing:normal}
 .retention-grid button{box-shadow:none;background-image:none}
 .retention-grid .debate .vote-note{margin-top:auto;padding-top:16px}
+
+.quiz-card-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .35rem; }
+.quiz-card-links a { display: inline-flex; align-items: center; min-height: 44px; font-size: .86rem; font-weight: 700; text-underline-offset: .2em; }
+.quiz-header { margin: .7rem 0 1rem; line-height: 1.45; }
+.quiz-header h1 { max-width: none; font-size: clamp(2.15rem, 5vw, 3.65rem); line-height: 1.05; }
+.quiz-header p { margin: .5rem 0; }
+.quiz-header a { color: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+.quiz-daily { max-width: 46rem; grid-template-columns: minmax(0,1fr); }
+.archive-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+.archive-filters label { display: grid; flex: 1 1 9rem; gap: .25rem; font-size: .85rem; font-weight: 700; }
+.archive-filters :is(input, select) { width: 100%; min-height: 44px; padding: .45rem .5rem; border: 1px solid #6e796e; border-radius: .45rem; background: #fbf8ee; color: #19291f; font: inherit; }
+.archive-count, .archive-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .6rem; font-size: .86rem; }
+.archive-pagination { margin-top: 1rem; justify-content: start; }
+.archive-question summary { min-height: 44px; padding-top: .6rem; cursor: pointer; font-weight: 700; }
+.archive-question .mystery-panel { display: none; }
+.quiz-page .feature :focus-visible, .quiz-page .panel :focus-visible { outline-color: #245e82; }

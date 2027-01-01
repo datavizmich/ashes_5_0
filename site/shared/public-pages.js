@@ -24,6 +24,18 @@ export const PUBLIC_PAGE_DEFS = {
     description:
       "Play today's shared Ashes Daily Challenge. Seven players are locked in, everyone gets the same four-player draft, and your first ranked attempt sets your result.",
   },
+  cricketQuiz: {
+    key: "cricketQuiz",
+    path: "/cricket-quiz",
+    title: "Daily Cricket Quiz & Historic Cricket Trivia | Ashes 5-0",
+    description: "Guess today’s Mystery Cricketer and discover the story behind the answer. Play free Ashes, World Cup and cricket history trivia every day.",
+  },
+  cricketQuizArchive: {
+    key: "cricketQuizArchive",
+    path: "/cricket-quiz/archive",
+    title: "Cricket Quiz Archive | Ashes & World Cup Trivia",
+    description: "Search past Cricket Quiz questions by competition and difficulty. Test your knowledge of the Ashes, the World Cup and historic cricket moments.",
+  },
   challenge: {
     key: "challenge",
     path: "/challenge",

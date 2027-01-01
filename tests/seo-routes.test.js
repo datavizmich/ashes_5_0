@@ -9,6 +9,8 @@ import { onRequestGet as aboutRoute } from "../functions/about.js";
 import { onRequestGet as ashesRoute } from "../functions/ashes.js";
 import { onRequestGet as challengeLandingRoute } from "../functions/challenge.js";
 import { onRequestGet as shortChallengeRoute } from "../functions/c/[id].js";
+import { onRequestGet as quizRoute } from "../functions/cricket-quiz.js";
+import { onRequestGet as quizArchiveRoute } from "../functions/cricket-quiz/archive.js";
 import { onRequestGet as dailyRoute } from "../functions/daily.js";
 import { onRequestGet as feedbackRoute } from "../functions/feedback.js";
 import { onRequestGet as homeRoute } from "../functions/index.js";
@@ -34,6 +36,8 @@ const ROUTE_HANDLERS = {
   home: homeRoute,
   ashes: ashesRoute,
   daily: dailyRoute,
+  cricketQuiz: quizRoute,
+  cricketQuizArchive: quizArchiveRoute,
   challenge: challengeLandingRoute,
   leaderboard: leaderboardRoute,
   worldCupDaily: worldCupDailyRoute,
@@ -97,7 +101,7 @@ function stripTags(value) {
 }
 
 function extractTitle(html) {
-  return html.match(/<title>([\s\S]*?)<\/title>/iu)?.[1] ?? "";
+  return html.match(/<title>([\s\S]*?)<\/title>/iu)?.[1]?.replaceAll("&amp;", "&") ?? "";
 }
 
 function extractMeta(html, attribute, key) {
@@ -105,7 +109,7 @@ function extractMeta(html, attribute, key) {
     `<meta\\s+${attribute}="${key}"\\s+content="([^"]*)"\\s*/?>`,
     "iu",
   );
-  return html.match(pattern)?.[1] ?? "";
+  return html.match(pattern)?.[1]?.replaceAll("&amp;", "&") ?? "";
 }
 
 function extractCanonical(html) {
